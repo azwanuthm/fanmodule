@@ -116,7 +116,7 @@ export const FAN_PRESETS: Record<string, FanParams> = {
 };
 
 /**
- * Model polar NACA 4412 (dipermudahkan untuk julat Re HVAC 1e5 - 5e5)
+ * Model polar NACA 4412 dengan kejatuhan daya angkatan realistik selepas sudut stall (13.5°)
  */
 export function getNaca4412Polar(alphaDeg: number): { cl: number; cd: number; stalled: boolean } {
   const stallAngle = 13.5;
@@ -126,17 +126,18 @@ export function getNaca4412Polar(alphaDeg: number): { cl: number; cd: number; st
   let stalled = false;
 
   if (alphaDeg <= stallAngle && alphaDeg >= -8) {
-    cl = 0.105 * (alphaDeg - zeroLiftAngle);
+    cl = 0.102 * (alphaDeg - zeroLiftAngle);
     cl = Math.min(cl, 1.55);
     cd = 0.014 + 0.00045 * Math.pow(alphaDeg - 2.0, 2);
   } else if (alphaDeg > stallAngle) {
     stalled = true;
     const excess = alphaDeg - stallAngle;
-    cl = Math.max(0.65, 1.55 - 0.065 * excess);
-    cd = 0.08 + 0.018 * excess;
+    // Kejatuhan CL yang ketara pada zon stall untuk menghasilkan lekukan Fan Curve sebenar
+    cl = Math.max(0.52, 1.55 - 0.095 * excess);
+    cd = 0.08 + 0.022 * excess;
   } else {
     stalled = true;
-    cl = -0.45;
+    cl = Math.max(-0.6, 0.102 * (alphaDeg - zeroLiftAngle));
     cd = 0.09;
   }
 
@@ -147,9 +148,9 @@ export function getNaca4412Polar(alphaDeg: number): { cl: number; cd: number; st
  * Penjanaan koordinat 2D profil NACA 4412 untuk paparan SVG dan 3D loft
  */
 export function getNaca4412Points(numPoints = 28): { x: number; y: number }[] {
-  const m = 0.04; // max camber 4%
-  const p = 0.4;  // location of max camber 40%
-  const t = 0.12; // thickness 12%
+  const m = 0.04;
+  const p = 0.4;
+  const t = 0.12;
 
   const upper: { x: number; y: number }[] = [];
   const lower: { x: number; y: number }[] = [];
@@ -184,9 +185,15 @@ export function getNaca4412Points(numPoints = 28): { x: number; y: number }[] {
 }
 
 /**
- * Pengiraan BEMT berbilang stesen jejari
+ * Pengiraan BEMT berbilang stesen jejari.
+ * Jika fixedTwistsDeg diberikan (semasa sapuan Fan Curve), geometri bilah dikunci tetap
+ * supaya perubahan aliran Q mengubah sudut serangan alpha = beta - phi secara fizikal.
  */
-export function computeFanPerformance(params: FanParams, overrideVz?: number): FanPerformance {
+export function computeFanPerformance(
+  params: FanParams,
+  overrideVz?: number,
+  fixedTwistsDeg?: number[]
+): FanPerformance {
   const numStations = 7;
   const rHub = params.hubRadiusMm / 1000;
   const rTip = (params.hubRadiusMm + params.bladeSpanMm) / 1000;
@@ -201,11 +208,11 @@ export function computeFanPerformance(params: FanParams, overrideVz?: number): F
   let totalThrust = 0;
   let totalTorque = 0;
   let maxAlphaDeg = -999;
-  let hasStallRisk = false;
+  let stalledStations = 0;
 
   // Sudut rujukan pada mid-span jika Auto-Twist dimatikan
   const rMid = rHub + 0.5 * (rTip - rHub);
-  const phiMidDeg = (Math.atan2(vz, omega * rMid) * 180) / Math.PI;
+  const phiMidDeg = (Math.atan2(params.targetVz, omega * rMid) * 180) / Math.PI;
   const fixedPitchDeg = phiMidDeg + params.targetAlpha;
 
   for (let i = 0; i < numStations; i++) {
@@ -219,7 +226,11 @@ export function computeFanPerformance(params: FanParams, overrideVz?: number): F
     let twistDeg: number;
     let alphaDeg: number;
 
-    if (params.autoTwist) {
+    if (fixedTwistsDeg && fixedTwistsDeg[i] !== undefined) {
+      // Geometri bilah fizikal yang sudah dikunci (ujian off-design / Makmal Maya)
+      twistDeg = fixedTwistsDeg[i];
+      alphaDeg = twistDeg - phiDeg;
+    } else if (params.autoTwist) {
       alphaDeg = params.targetAlpha;
       twistDeg = phiDeg + alphaDeg;
     } else {
@@ -233,7 +244,7 @@ export function computeFanPerformance(params: FanParams, overrideVz?: number): F
     const chordM = chordMm / 1000;
 
     const { cl, cd, stalled } = getNaca4412Polar(alphaDeg);
-    if (stalled || alphaDeg > 11.5) hasStallRisk = true;
+    if (stalled || alphaDeg > 12.0) stalledStations++;
     if (alphaDeg > maxAlphaDeg) maxAlphaDeg = alphaDeg;
 
     // Faktor kehilangan hujung Prandtl ringkas
@@ -249,7 +260,7 @@ export function computeFanPerformance(params: FanParams, overrideVz?: number): F
     const dT = params.bladeCount * (dL * Math.cos(phiRad) - dD * Math.sin(phiRad));
     const dQ = params.bladeCount * r * (dL * Math.sin(phiRad) + dD * Math.cos(phiRad));
 
-    totalThrust += Math.max(0, dT);
+    totalThrust += dT;
     totalTorque += Math.max(0, dQ);
 
     let label = `Stesen ${i + 1}`;
@@ -273,20 +284,21 @@ export function computeFanPerformance(params: FanParams, overrideVz?: number): F
       cd,
       dT,
       dQ,
-      isStalled: stalled || alphaDeg > 11.5,
+      isStalled: stalled || alphaDeg > 12.0,
     });
   }
 
+  const hasStallRisk = stalledStations >= 2;
   const flowRateM3s = sweptAreaM2 * vz;
   const flowRateCMH = flowRateM3s * 3600;
   const staticPressurePa = Math.max(0, totalThrust / sweptAreaM2);
   const dynamicPressurePa = 0.5 * AIR_DENSITY * vz * vz;
   const totalPressurePa = staticPressurePa + dynamicPressurePa;
-  const shaftPowerW = Math.max(1, totalTorque * omega);
+  const shaftPowerW = Math.max(8, totalTorque * omega);
   const motorEfficiency = 0.82;
   const electricalPowerW = shaftPowerW / motorEfficiency;
   const airPowerW = flowRateM3s * totalPressurePa;
-  const totalEfficiencyPct = Math.min(88, Math.max(0, (airPowerW / shaftPowerW) * 100));
+  const totalEfficiencyPct = Math.min(86, Math.max(0, (airPowerW / shaftPowerW) * 100));
 
   return {
     diameterMm,
@@ -312,31 +324,45 @@ export interface CurvePoint {
   virtualExpPressurePa: number;
   systemCurvePa: number;
   efficiencyPct: number;
+  inStallZone: boolean;
 }
 
 /**
- * Menjana lengkung prestasi penuh (Fan Curve) untuk BEMT vs Makmal Maya
+ * Menjana lengkung prestasi penuh (Fan Curve) dengan GEOMETRI BILAH TETAP (dikunci pada titik reka bentuk).
+ * Ini memastikan lengkung mencondong ke bawah secara fizikal dari puncak ke Free Delivery (0 Pa)
+ * serta memaparkan lekukan Zon Stall di sebelah kiri.
  */
 export function generateFanCurve(params: FanParams, damperOpenPct = 70): CurvePoint[] {
   const points: CurvePoint[] = [];
-  const designPerf = computeFanPerformance(params);
-  const maxVz = params.targetVz * 1.45;
-  const steps = 12;
 
-  // Pekali rintangan sistem K bergantung pada bukaan damper (10% = rintangan sangat tinggi, 100% = rendah)
-  const openRatio = Math.max(0.12, damperOpenPct / 100);
-  const kSystem = (designPerf.staticPressurePa / Math.pow(Math.max(0.1, designPerf.flowRateM3s), 2)) * Math.pow(0.72 / openRatio, 2.2);
+  // 1. Kunci geometri bilah pada titik reka bentuk asal (1450 RPM, Vz = 9.1 m/s)
+  const designParams: FanParams = { ...params, rpm: 1450 };
+  const designPerf = computeFanPerformance(designParams);
+  const lockedTwists = designPerf.stations.map((s) => s.twistDeg);
+
+  // Skala halaju maksimum mengikut RPM semasa (Fan Law: Q berkadar langsung dengan RPM)
+  const rpmScale = params.rpm / 1450;
+  const maxVz = 13.6 * rpmScale;
+  const steps = 16;
+
+  // Pekali rintangan sistem K bergantung pada bukaan damper (15% = sangat curam/stall, 100% = sangat landai/free delivery)
+  const openRatio = Math.max(0.14, damperOpenPct / 100);
+  const refQ = designPerf.flowRateM3s;
+  const refP = designPerf.staticPressurePa;
+  const kSystem = (refP / Math.pow(Math.max(0.1, refQ), 2)) * Math.pow(0.68 / openRatio, 2.5);
+
+  const maxDisplayP = refP * Math.pow(rpmScale, 2) * 2.0;
 
   for (let i = 1; i <= steps; i++) {
     const vz = (i / steps) * maxVz;
-    const perf = computeFanPerformance(params, vz);
+    const perf = computeFanPerformance(params, vz, lockedTwists);
 
-    // Simulasi kesan dunia sebenar Makmal Maya (kehilangan tip clearance, wake, dan kejatuhan zon stall)
-    const stallPenalty = perf.hasStallRisk ? 0.78 : 0.93;
-    const tipPenalty = Math.max(0.82, 1 - (params.tipClearanceMm / perf.diameterMm) * 4.5);
+    // Simulasi kesan dunia sebenar Makmal Maya (tip clearance, wake, dan kehilangan tambahan dalam zon stall)
+    const stallPenalty = perf.hasStallRisk ? 0.80 : 0.92;
+    const tipPenalty = Math.max(0.78, 1 - (params.tipClearanceMm / perf.diameterMm) * 4.8);
     const virtualExpPressurePa = Math.max(0, perf.staticPressurePa * stallPenalty * tipPenalty);
 
-    const systemCurvePa = Math.min(designPerf.staticPressurePa * 2.2, kSystem * Math.pow(perf.flowRateM3s, 2));
+    const systemCurvePa = Math.min(maxDisplayP, kSystem * Math.pow(perf.flowRateM3s, 2));
 
     points.push({
       flowM3s: Number(perf.flowRateM3s.toFixed(3)),
@@ -344,6 +370,7 @@ export function generateFanCurve(params: FanParams, damperOpenPct = 70): CurvePo
       virtualExpPressurePa: Number(virtualExpPressurePa.toFixed(1)),
       systemCurvePa: Number(systemCurvePa.toFixed(1)),
       efficiencyPct: Number(perf.totalEfficiencyPct.toFixed(1)),
+      inStallZone: perf.hasStallRisk,
     });
   }
 
@@ -351,7 +378,8 @@ export function generateFanCurve(params: FanParams, damperOpenPct = 70): CurvePo
 }
 
 /**
- * Mengira titik operasi semasa di Makmal Maya mengikut bukaan damper (dengan sedikit hingar sensor realistik)
+ * Mengira titik operasi semasa di Makmal Maya mengikut persilangan tepat antara
+ * Fan Curve (Makmal Maya) dengan System Curve (bukaan damper).
  */
 export function computeVirtualLabReading(
   params: FanParams,
@@ -359,30 +387,56 @@ export function computeVirtualLabReading(
   includeNoise: boolean
 ) {
   const curve = generateFanCurve(params, damperOpenPct);
-  // Cari persilangan antara virtualExpPressurePa dan systemCurvePa
-  let bestPoint = curve[Math.floor(curve.length / 2)];
-  let minDiff = Infinity;
 
-  for (const pt of curve) {
-    const diff = Math.abs(pt.virtualExpPressurePa - pt.systemCurvePa);
-    if (diff < minDiff) {
-      minDiff = diff;
-      bestPoint = pt;
+  // Cari persilangan licin (interpolasi linear) antara virtualExpPressurePa dan systemCurvePa
+  let opFlow = curve[curve.length - 1].flowM3s;
+  let opVLabP = curve[curve.length - 1].virtualExpPressurePa;
+  let opBemtP = curve[curve.length - 1].bemtPressurePa;
+  let opEff = curve[curve.length - 1].efficiencyPct;
+  let opStall = curve[curve.length - 1].inStallZone;
+
+  for (let i = 0; i < curve.length - 1; i++) {
+    const p1 = curve[i];
+    const p2 = curve[i + 1];
+    const d1 = p1.virtualExpPressurePa - p1.systemCurvePa;
+    const d2 = p2.virtualExpPressurePa - p2.systemCurvePa;
+
+    if (d1 >= 0 && d2 <= 0) {
+      const frac = d1 / Math.max(1e-6, d1 - d2);
+      opFlow = p1.flowM3s + frac * (p2.flowM3s - p1.flowM3s);
+      opVLabP = p1.virtualExpPressurePa + frac * (p2.virtualExpPressurePa - p1.virtualExpPressurePa);
+      opBemtP = p1.bemtPressurePa + frac * (p2.bemtPressurePa - p1.bemtPressurePa);
+      opEff = p1.efficiencyPct + frac * (p2.efficiencyPct - p1.efficiencyPct);
+      opStall = frac < 0.5 ? p1.inStallZone : p2.inStallZone;
+      break;
     }
   }
 
-  const noiseFactor = includeNoise ? 1 + (Math.random() - 0.5) * 0.035 : 1;
-  const flowM3s = Number((bestPoint.flowM3s * noiseFactor).toFixed(3));
-  const staticPressurePa = Number((bestPoint.virtualExpPressurePa * noiseFactor).toFixed(1));
-  const bemtPressurePa = bestPoint.bemtPressurePa;
+  const noiseQ = includeNoise ? 1 + (Math.random() - 0.5) * 0.025 : 1;
+  const noiseP = includeNoise ? 1 + (Math.random() - 0.5) * 0.032 : 1;
+  const flowM3s = Number((opFlow * noiseQ).toFixed(3));
+  const staticPressurePa = Number(Math.max(0, opVLabP * noiseP).toFixed(1));
+  const bemtPressurePa = Number(opBemtP.toFixed(1));
+
+  const designParams: FanParams = { ...params, rpm: 1450 };
+  const lockedTwists = computeFanPerformance(designParams).stations.map((s) => s.twistDeg);
   const rHub = params.hubRadiusMm / 1000;
   const rTip = (params.hubRadiusMm + params.bladeSpanMm) / 1000;
   const area = Math.PI * (rTip * rTip - rHub * rHub);
   const vz = flowM3s / area;
-  const perf = computeFanPerformance(params, vz);
+  const perf = computeFanPerformance(params, vz, lockedTwists);
 
-  const electricalPowerW = Number((perf.electricalPowerW * (includeNoise ? 1 + (Math.random() - 0.5) * 0.025 : 1)).toFixed(1));
-  const errorPct = bemtPressurePa > 0 ? Number((((bemtPressurePa - staticPressurePa) / bemtPressurePa) * 100).toFixed(1)) : 0;
+  const electricalPowerW = Number(
+    (perf.electricalPowerW * (includeNoise ? 1 + (Math.random() - 0.5) * 0.025 : 1)).toFixed(1)
+  );
+  const errorPct =
+    bemtPressurePa > 1
+      ? Number((Math.abs((bemtPressurePa - staticPressurePa) / bemtPressurePa) * 100).toFixed(1))
+      : 0;
+
+  let zoneStatus: "STALL" | "BEP" | "FREE_DELIVERY" = "BEP";
+  if (opStall) zoneStatus = "STALL";
+  else if (staticPressurePa < 25) zoneStatus = "FREE_DELIVERY";
 
   return {
     damperOpenPct,
@@ -392,8 +446,9 @@ export function computeVirtualLabReading(
     staticPressurePa,
     bemtPressurePa,
     electricalPowerW,
-    efficiencyPct: bestPoint.efficiencyPct,
+    efficiencyPct: Number(opEff.toFixed(1)),
     errorPct,
-    inStallZone: perf.hasStallRisk,
+    inStallZone: opStall,
+    zoneStatus,
   };
 }
