@@ -127,7 +127,7 @@ const FanCanvas3D = forwardRef<FanCanvasHandle, Props>(({ params, perf, isSpinni
     const ambient = new THREE.AmbientLight(0xffffff, 0.85);
     scene.add(ambient);
 
-    const dir1 = new THREE.DirectionalLight(0xffffff, 1.1);
+    const dir1 = new THREE.DirectionalLight(0xffffff, 1.15);
     dir1.position.set(2, 3, 2);
     scene.add(dir1);
 
@@ -140,15 +140,15 @@ const FanCanvas3D = forwardRef<FanCanvasHandle, Props>(({ params, perf, isSpinni
     grid.position.y = -0.24;
     scene.add(grid);
 
-    // Airflow axis arrow (blue)
-    const arrowDir = new THREE.Vector3(0, 0, 1);
+    // Airflow axis arrow (blue): Udara masuk dari depan kon hidung (+Z) ke belakang (-Z)
+    const arrowDir = new THREE.Vector3(0, 0, -1);
     const airflowArrow = new THREE.ArrowHelper(
       arrowDir,
-      new THREE.Vector3(0, 0, -0.26),
-      0.52,
+      new THREE.Vector3(0, 0, 0.28),
+      0.56,
       0x2563eb,
-      0.045,
-      0.022
+      0.048,
+      0.024
     );
     scene.add(airflowArrow);
 
@@ -160,6 +160,7 @@ const FanCanvas3D = forwardRef<FanCanvasHandle, Props>(({ params, perf, isSpinni
     let animId = 0;
     const animate = () => {
       animId = requestAnimationFrame(animate);
+      // Putaran ikut jam (clockwise) apabila dilihat dari depan (+Z): bilah atas bergerak ke +X
       if (spinningRef.current && fanGroupRef.current) {
         fanGroupRef.current.rotation.z -= 0.025;
       }
@@ -201,7 +202,7 @@ const FanCanvas3D = forwardRef<FanCanvasHandle, Props>(({ params, perf, isSpinni
     const rTip = (params.hubRadiusMm + params.bladeSpanMm) / 1000;
     const hubDepth = Math.max(0.05, rHub * 0.9);
 
-    // 1. Hub Cylinder + Nose Cone (Dark Slate)
+    // 1. Hub Cylinder + Nose Cone menghadap aliran masuk (+Z)
     const hubMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
       roughness: 0.35,
@@ -222,7 +223,7 @@ const FanCanvas3D = forwardRef<FanCanvasHandle, Props>(({ params, perf, isSpinni
     noseDome.position.z = hubDepth / 2;
     fanGroup.add(noseDome);
 
-    // 2. Lofted NACA 4412 Blades
+    // 2. Lofted NACA 4412 Blades (Leading Edge menghadap arah putaran +X & aliran masuk +Z)
     const airfoil2D = getNaca4412Points(16);
     const nProf = airfoil2D.length;
     const nStations = perf.stations.length;
@@ -246,12 +247,14 @@ const FanCanvas3D = forwardRef<FanCanvasHandle, Props>(({ params, perf, isSpinni
         const sweepOffset = (params.sweepMm / 1000) * Math.pow(st.rFraction, 1.5);
 
         for (let p = 0; p < nProf; p++) {
-          const px = (airfoil2D[p].x - 0.35) * chord;
-          const py = airfoil2D[p].y * chord;
+          // x=0 (Leading Edge) di +X; x=1 (Trailing Edge) di -X
+          // y>0 (Permukaan sedutan/camber atas) menghadap aliran masuk (+Z)
+          const localX = (0.35 - airfoil2D[p].x) * chord;
+          const localZ = airfoil2D[p].y * chord;
 
-          // Putar mengikut sudut twist
-          const rx = px * Math.cos(twistRad) - py * Math.sin(twistRad) + sweepOffset;
-          const rz = px * Math.sin(twistRad) + py * Math.cos(twistRad);
+          // Putaran sudut twist: LE (+localX) condong ke depan (+Z), TE (-localX) ke belakang (-Z)
+          const rx = localX * Math.cos(twistRad) - localZ * Math.sin(twistRad) + sweepOffset;
+          const rz = localX * Math.sin(twistRad) + localZ * Math.cos(twistRad);
 
           positions.push(rx, r, rz);
         }
