@@ -518,31 +518,77 @@ function VisualM3TwistLab() {
 }
 
 /* =========================================================
-   M4: Kalkulator Visual Fan Laws + Graf Anjakan Fan Curve (Tepat)
+   M4: 2-Tab Interaktif (Tab 1: Anatomi Fan Curve & Zon Stall | Tab 2: Fan Laws N1->N2)
    ========================================================= */
 function VisualM4FanLaws() {
+  const [activeTab, setActiveTab] = useState<"anatomy" | "fanlaws">("anatomy");
+  const [selectedZone, setSelectedZone] = useState<"shutoff" | "stall" | "bep" | "freedelivery">("stall");
   const [rpmRatio, setRpmRatio] = useState(1.25); // N2 / N1
 
+  // --- DATA TAB 1: ANATOMI FAN CURVE ---
+  const zones = {
+    shutoff: {
+      title: "1. Titik Shut-off (Q = 0)",
+      badge: "Duktus Tertutup Penuh",
+      color: "text-slate-700 bg-slate-100",
+      desc: "Berlaku apabila damper ditutup 100%. Tiada aliran udara keluar, tekanan statik tinggi, dan semua tenaga motor bertukar menjadi haba dan gelora di dalam kipas.",
+    },
+    stall: {
+      title: "2. Zon Stall (Tidak Stabil)",
+      badge: "Zon Bahaya / Bergetar",
+      color: "text-red-700 bg-red-100",
+      desc: "Kawasan lekukan di sebelah kiri puncak tekanan. Aliran udara terpisah daripada permukaan bilah dan berpusing balik. Inilah yang berlaku apabila jurutera memasang kipas berdiameter terlebih besar pada duktus sempit.",
+    },
+    bep: {
+      title: "3. Zon Operasi Stabil & BEP",
+      badge: "Sasaran Reka Bentuk FYP",
+      color: "text-emerald-700 bg-emerald-100",
+      desc: "Kawasan cerun menurun di sebelah kanan puncak. Best Efficiency Point (BEP) berada di sini (1.0 m³/s, 160 Pa)—aliran lancar, senyap, dan penggunaan kuasa elektrik paling cekap.",
+    },
+    freedelivery: {
+      title: "4. Titik Free Delivery (ΔPs = 0)",
+      badge: "Tiada Rintangan Duktus",
+      color: "text-blue-700 bg-blue-100",
+      desc: "Kipas meniup ke ruang terbuka tanpa sebarang duktus atau penapis. Kadar aliran (Q) adalah maksimum, tetapi kenaikan tekanan statik ialah sifar.",
+    },
+  };
+
+  // Fungsi lengkung kipas paksi realistik (ada lekukan stall di Q < 0.55)
+  const getAxialCurve = (q: number) => {
+    if (q < 0.55) {
+      return 172 + 40 * Math.sin(((q - 0.18) / 0.37) * (Math.PI / 2));
+    }
+    const norm = (q - 0.55) / (1.5 - 0.55);
+    return 212 - 212 * Math.pow(norm, 1.5);
+  };
+
+  const mapX1 = (q: number) => 36 + (q / 1.6) * 214;
+  const mapY1 = (p: number) => 128 - (p / 250) * 110;
+
+  const axialPath = Array.from({ length: 32 }, (_, i) => {
+    const q = (i / 31) * 1.5;
+    const p = Math.max(0, getAxialCurve(q));
+    return `${i === 0 ? "M" : "L"} ${mapX1(q).toFixed(1)} ${mapY1(p).toFixed(1)}`;
+  }).join(" ");
+
+  // --- DATA TAB 2: FAN LAWS (N1 -> N2) ---
   const qRatio = rpmRatio;
   const pRatio = Math.pow(rpmRatio, 2);
   const powerRatio = Math.pow(rpmRatio, 3);
   const newRpm = Math.round(1450 * rpmRatio);
 
-  // Fungsi pemetaan graf (Q: 0..2.1 m3/s -> x: 36..240; P: 0..460 Pa -> y: 126..16)
-  const mapX = (q: number) => 36 + (q / 2.1) * 204;
-  const mapY = (p: number) => 126 - (p / 460) * 110;
+  const mapX2 = (q: number) => 36 + (q / 2.1) * 204;
+  const mapY2 = (p: number) => 126 - (p / 460) * 110;
 
-  // Persamaan Fan Curve Asal (N1 = 1450 RPM): P1(q) = 240 - 80 * q^2
-  // Pada q = 1.0 m3/s -> P1 = 160 Pa (TEPAT 100% pada persilangan System Curve P = 160 * q^2)
   const buildFanCurve = (scaleN: number) => {
     const pts: string[] = [];
     for (let i = 0; i <= 22; i++) {
-      const qBase = 0.25 + (i / 22) * 1.35; // 0.25 .. 1.60
+      const qBase = 0.25 + (i / 22) * 1.35;
       const pBase = Math.max(0, 240 - 80 * qBase * qBase);
       const q = qBase * scaleN;
       const p = pBase * scaleN * scaleN;
       if (q <= 2.08 && p <= 455) {
-        pts.push(`${pts.length === 0 ? "M" : "L"} ${mapX(q).toFixed(1)} ${mapY(p).toFixed(1)}`);
+        pts.push(`${pts.length === 0 ? "M" : "L"} ${mapX2(q).toFixed(1)} ${mapY2(p).toFixed(1)}`);
       }
     }
     return pts.join(" ");
@@ -551,23 +597,20 @@ function VisualM4FanLaws() {
   const curveN1 = buildFanCurve(1.0);
   const curveN2 = buildFanCurve(rpmRatio);
 
-  // Titik Operasi Asal (1.0 m3/s, 160 Pa) & Baharu (qRatio, 160 * pRatio)
-  const bep1X = mapX(1.0);
-  const bep1Y = mapY(160);
-  const bep2X = mapX(1.0 * qRatio);
-  const bep2Y = mapY(160 * pRatio);
+  const bep1X = mapX2(1.0);
+  const bep1Y = mapY2(160);
+  const bep2X = mapX2(1.0 * qRatio);
+  const bep2Y = mapY2(160 * pRatio);
 
-  // System Curve Pegun: ΔP = 160 * Q^2 (melalui tepat kedua-dua titik N1 dan N2)
   const sysPath = Array.from({ length: 24 }, (_, i) => {
     const q = (i / 23) * 1.65;
     const p = 160 * q * q;
     if (p > 450) return "";
-    return `${i === 0 ? "M" : "L"} ${mapX(q).toFixed(1)} ${mapY(p).toFixed(1)}`;
+    return `${i === 0 ? "M" : "L"} ${mapX2(q).toFixed(1)} ${mapY2(p).toFixed(1)}`;
   })
     .filter(Boolean)
     .join(" ");
 
-  // Naratif dinamik 1 ayat mengikut kedudukan slider
   const qPct = Math.round((qRatio - 1) * 100);
   const pwrPct = Math.round((powerRatio - 1) * 100);
   let narrativeText =
@@ -580,120 +623,284 @@ function VisualM4FanLaws() {
 
   return (
     <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-slate-50 to-blue-50/40 p-5">
-      <div className="mb-3 flex items-center gap-2">
-        <Sliders className="h-4 w-4 text-blue-600" />
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-          Visualisasi Interaktif M4: Anjakan Fan Curve & Lonjakan Kuasa (N³)
-        </h3>
+      {/* Header + 2-Tab Switcher */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Sliders className="h-4 w-4 text-blue-600" />
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+            Visualisasi Interaktif M4: Fan Curve &amp; Fan Laws
+          </h3>
+        </div>
+        <div className="flex rounded-xl bg-white p-1 ring-1 ring-slate-200">
+          <button
+            onClick={() => setActiveTab("anatomy")}
+            className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+              activeTab === "anatomy"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            1. Cara Baca Fan Curve
+          </button>
+          <button
+            onClick={() => setActiveTab("fanlaws")}
+            className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+              activeTab === "fanlaws"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            2. Kesan Ubah RPM (Fan Laws)
+          </button>
+        </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {/* Graf Anjakan Fan Curve N1 -> N2 dengan Legend */}
-        <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-3">
-          {/* Legend Ringkas */}
-          <div className="mb-1.5 flex flex-wrap items-center justify-center gap-3 text-[10px] font-semibold text-slate-600">
-            <span className="flex items-center gap-1">
-              <span className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-amber-500" />
-              System Curve
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-slate-400" />
-              Fan Curve N₁
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="inline-block h-0.5 w-3.5 bg-blue-600" />
-              Fan Curve N₂
-            </span>
+      {/* TAB 1: CARA BACA FAN CURVE & ZON STALL */}
+      {activeTab === "anatomy" ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {/* Graf Anatomi Fan Curve dengan 4 Zon Berwarna */}
+          <div className="rounded-xl border border-slate-200 bg-white p-3">
+            <svg viewBox="0 0 265 152" className="h-48 w-full">
+              {/* Lorekan Zon Stall (Merah) */}
+              <rect
+                x={mapX1(0.05)}
+                y="16"
+                width={mapX1(0.55) - mapX1(0.05)}
+                height="112"
+                fill="#FEE2E2"
+                opacity={selectedZone === "stall" ? 0.85 : 0.45}
+                onClick={() => setSelectedZone("stall")}
+                className="cursor-pointer"
+              />
+              <text x={(mapX1(0.05) + mapX1(0.55)) / 2} y="29" textAnchor="middle" className="fill-red-700 text-[8.5px] font-extrabold">
+                ZON STALL
+              </text>
+
+              {/* Lorekan Zon Stabil / BEP (Hijau) */}
+              <rect
+                x={mapX1(0.75)}
+                y="16"
+                width={mapX1(1.22) - mapX1(0.75)}
+                height="112"
+                fill="#D1FAE5"
+                opacity={selectedZone === "bep" ? 0.85 : 0.45}
+                onClick={() => setSelectedZone("bep")}
+                className="cursor-pointer"
+              />
+              <text x={(mapX1(0.75) + mapX1(1.22)) / 2} y="29" textAnchor="middle" className="fill-emerald-700 text-[8.5px] font-extrabold">
+                ZON STABIL (BEP)
+              </text>
+
+              {/* Paksi */}
+              <line x1="36" y1="128" x2="252" y2="128" stroke="#94A3B8" strokeWidth="1.5" />
+              <line x1="36" y1="16" x2="36" y2="128" stroke="#94A3B8" strokeWidth="1.5" />
+              <text x="144" y="145" textAnchor="middle" className="fill-slate-500 text-[9px] font-semibold">
+                Kadar Aliran Q (m³/s)
+              </text>
+              <text x="13" y="72" textAnchor="middle" transform="rotate(-90 13 72)" className="fill-slate-500 text-[9px] font-semibold">
+                Tekanan Statik ΔPs (Pa)
+              </text>
+
+              {/* Lengkung Kipas Paksi */}
+              <path d={axialPath} fill="none" stroke="#2563EB" strokeWidth="2.8" />
+
+              {/* 4 Titik Penanda Boleh Klik */}
+              {/* 1. Shut-off */}
+              <circle
+                cx={mapX1(0)}
+                cy={mapY1(getAxialCurve(0))}
+                r={selectedZone === "shutoff" ? 6.5 : 4.5}
+                fill="#334155"
+                stroke="#FFF"
+                strokeWidth="1.8"
+                onClick={() => setSelectedZone("shutoff")}
+                className="cursor-pointer"
+              />
+              {/* 2. Stall */}
+              <circle
+                cx={mapX1(0.32)}
+                cy={mapY1(getAxialCurve(0.32))}
+                r={selectedZone === "stall" ? 6.5 : 4.5}
+                fill="#DC2626"
+                stroke="#FFF"
+                strokeWidth="1.8"
+                onClick={() => setSelectedZone("stall")}
+                className="cursor-pointer"
+              />
+              {/* 3. BEP */}
+              <circle
+                cx={mapX1(1.0)}
+                cy={mapY1(getAxialCurve(1.0))}
+                r={selectedZone === "bep" ? 6.5 : 4.5}
+                fill="#059669"
+                stroke="#FFF"
+                strokeWidth="1.8"
+                onClick={() => setSelectedZone("bep")}
+                className="cursor-pointer"
+              />
+              {/* 4. Free Delivery */}
+              <circle
+                cx={mapX1(1.5)}
+                cy={mapY1(0)}
+                r={selectedZone === "freedelivery" ? 6.5 : 4.5}
+                fill="#2563EB"
+                stroke="#FFF"
+                strokeWidth="1.8"
+                onClick={() => setSelectedZone("freedelivery")}
+                className="cursor-pointer"
+              />
+            </svg>
           </div>
 
-          <svg viewBox="0 0 255 148" className="h-44 w-full">
-            <line x1="36" y1="126" x2="242" y2="126" stroke="#94A3B8" strokeWidth="1.5" />
-            <line x1="36" y1="14" x2="36" y2="126" stroke="#94A3B8" strokeWidth="1.5" />
-            <text x="138" y="143" textAnchor="middle" className="fill-slate-500 text-[9px] font-semibold">
-              Kadar Aliran Q (m³/s)
-            </text>
-            <text x="13" y="70" textAnchor="middle" transform="rotate(-90 13 70)" className="fill-slate-500 text-[9px] font-semibold">
-              ΔPs (Pa)
-            </text>
-
-            {/* System Curve (Oren) */}
-            <path d={sysPath} fill="none" stroke="#F59E0B" strokeWidth="2" strokeDasharray="4 3" />
-
-            {/* Fan Curve Asal N1 = 1450 RPM (Kelabu Putus) */}
-            <path d={curveN1} fill="none" stroke="#94A3B8" strokeWidth="2" strokeDasharray="5 3" />
-
-            {/* Fan Curve Baharu N2 (Biru Terang) */}
-            <path d={curveN2} fill="none" stroke="#2563EB" strokeWidth="2.6" />
-
-            {/* Titik Operasi Asal N1 (Tepat pada persilangan) */}
-            <circle cx={bep1X} cy={bep1Y} r="4.5" fill="#64748B" stroke="#FFF" strokeWidth="1.5" />
-            <text x={bep1X + 7} y={bep1Y + 12} className="fill-slate-600 text-[8px] font-bold">
-              N₁ (1450)
-            </text>
-
-            {/* Titik Operasi Baharu N2 (Tepat pada persilangan) */}
-            <circle cx={bep2X} cy={bep2Y} r="5.5" fill="#2563EB" stroke="#FFF" strokeWidth="2" />
-            <text
-              x={bep2X > 175 ? bep2X - 8 : bep2X + 8}
-              y={bep2Y < 28 ? bep2Y + 14 : bep2Y - 7}
-              textAnchor={bep2X > 175 ? "end" : "start"}
-              className="fill-blue-700 text-[8.5px] font-bold"
-            >
-              N₂ ({newRpm} RPM)
-            </text>
-          </svg>
-        </div>
-
-        {/* Kawalan Slider + Bar Perbandingan */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4">
-          <div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-700">Kelajuan Baharu (N₂):</span>
-              <span className="font-mono font-bold text-blue-700">
-                {newRpm} RPM ({rpmRatio.toFixed(2)}×)
-              </span>
+          {/* Panel Pilihan & Penerangan 4 Zon */}
+          <div className="flex flex-col justify-between gap-3">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  { id: "shutoff", label: "1. Shut-off (Q=0)" },
+                  { id: "stall", label: "2. Zon Stall" },
+                  { id: "bep", label: "3. Zon Stabil (BEP)" },
+                  { id: "freedelivery", label: "4. Free Delivery" },
+                ] as const
+              ).map((btn) => (
+                <button
+                  key={btn.id}
+                  onClick={() => setSelectedZone(btn.id)}
+                  className={`rounded-xl border px-2.5 py-2 text-left text-[11px] font-bold transition ${
+                    selectedZone === btn.id
+                      ? "border-blue-600 bg-blue-600 text-white shadow-sm"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-blue-50"
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              ))}
             </div>
-            <input
-              type="range"
-              min={0.7}
-              max={1.4}
-              step={0.05}
-              value={rpmRatio}
-              onChange={(e) => setRpmRatio(Number(e.target.value))}
-              className="eng-slider mt-2"
-            />
-          </div>
 
-          <div className="mt-4 space-y-3">
-            {[
-              { label: "Aliran (Q ∝ N)", val: qRatio, unit: `${(1.0 * qRatio).toFixed(2)} m³/s`, color: "bg-blue-500" },
-              { label: "Tekanan (ΔP ∝ N²)", val: pRatio, unit: `${Math.round(160 * pRatio)} Pa`, color: "bg-indigo-500" },
-              { label: "Kuasa Motor (P ∝ N³)", val: powerRatio, unit: `${Math.round(280 * powerRatio)} W`, color: powerRatio > 1.7 ? "bg-red-500" : "bg-amber-500" },
-            ].map((bar) => (
-              <div key={bar.label}>
-                <div className="mb-1 flex justify-between text-[11px]">
-                  <span className="font-medium text-slate-700">{bar.label}</span>
-                  <span className="font-mono font-bold text-slate-900">
-                    {bar.val.toFixed(2)}× ({bar.unit})
+            <div className="flex-1 rounded-xl border border-slate-200 bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-slate-900">
+                  {zones[selectedZone].title}
+                </span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${zones[selectedZone].color}`}>
+                  {zones[selectedZone].badge}
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                {zones[selectedZone].desc}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* TAB 2: KESAN UBAH RPM (FAN LAWS) */
+        <>
+          <div className="grid gap-4 md:grid-cols-2">
+            {/* Graf Anjakan Fan Curve N1 -> N2 dengan Legend & Zon Stall */}
+            <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-center gap-3 text-[10px] font-semibold text-slate-600">
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-amber-500" />
+                  System Curve
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-slate-400" />
+                  Fan Curve N₁
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-0.5 w-3.5 bg-blue-600" />
+                  Fan Curve N₂
+                </span>
+              </div>
+
+              <svg viewBox="0 0 255 148" className="h-44 w-full">
+                {/* Lorekan Zon Stall di sebelah kiri */}
+                <rect x="36" y="14" width={mapX2(0.55) - 36} height="112" fill="#FEE2E2" opacity="0.5" />
+                <text x={(36 + mapX2(0.55)) / 2} y="25" textAnchor="middle" className="fill-red-600 text-[7.5px] font-bold">
+                  STALL
+                </text>
+
+                <line x1="36" y1="126" x2="242" y2="126" stroke="#94A3B8" strokeWidth="1.5" />
+                <line x1="36" y1="14" x2="36" y2="126" stroke="#94A3B8" strokeWidth="1.5" />
+                <text x="138" y="143" textAnchor="middle" className="fill-slate-500 text-[9px] font-semibold">
+                  Kadar Aliran Q (m³/s)
+                </text>
+                <text x="13" y="70" textAnchor="middle" transform="rotate(-90 13 70)" className="fill-slate-500 text-[9px] font-semibold">
+                  ΔPs (Pa)
+                </text>
+
+                <path d={sysPath} fill="none" stroke="#F59E0B" strokeWidth="2" strokeDasharray="4 3" />
+                <path d={curveN1} fill="none" stroke="#94A3B8" strokeWidth="2" strokeDasharray="5 3" />
+                <path d={curveN2} fill="none" stroke="#2563EB" strokeWidth="2.6" />
+
+                <circle cx={bep1X} cy={bep1Y} r="4.5" fill="#64748B" stroke="#FFF" strokeWidth="1.5" />
+                <text x={bep1X + 7} y={bep1Y + 12} className="fill-slate-600 text-[8px] font-bold">
+                  N₁ (1450)
+                </text>
+
+                <circle cx={bep2X} cy={bep2Y} r="5.5" fill="#2563EB" stroke="#FFF" strokeWidth="2" />
+                <text
+                  x={bep2X > 175 ? bep2X - 8 : bep2X + 8}
+                  y={bep2Y < 28 ? bep2Y + 14 : bep2Y - 7}
+                  textAnchor={bep2X > 175 ? "end" : "start"}
+                  className="fill-blue-700 text-[8.5px] font-bold"
+                >
+                  N₂ ({newRpm} RPM)
+                </text>
+              </svg>
+            </div>
+
+            {/* Kawalan Slider + Bar Perbandingan */}
+            <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4">
+              <div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-700">Kelajuan Baharu (N₂):</span>
+                  <span className="font-mono font-bold text-blue-700">
+                    {newRpm} RPM ({rpmRatio.toFixed(2)}×)
                   </span>
                 </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className={`h-full rounded-full transition-all duration-200 ${bar.color}`}
-                    style={{ width: `${Math.min(100, (bar.val / 2.8) * 100)}%` }}
-                  />
-                </div>
+                <input
+                  type="range"
+                  min={0.7}
+                  max={1.4}
+                  step={0.05}
+                  value={rpmRatio}
+                  onChange={(e) => setRpmRatio(Number(e.target.value))}
+                  className="eng-slider mt-2"
+                />
               </div>
-            ))}
-          </div>
-        </div>
-      </div>
 
-      {/* Kotak Kesimpulan Naratif Dinamik */}
-      <div className="mt-3 rounded-xl border border-blue-200/80 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800">
-        <span className="mr-1.5 text-blue-700">Inti Pati:</span>
-        {narrativeText}
-      </div>
+              <div className="mt-4 space-y-3">
+                {[
+                  { label: "Aliran (Q ∝ N)", val: qRatio, unit: `${(1.0 * qRatio).toFixed(2)} m³/s`, color: "bg-blue-500" },
+                  { label: "Tekanan (ΔP ∝ N²)", val: pRatio, unit: `${Math.round(160 * pRatio)} Pa`, color: "bg-indigo-500" },
+                  { label: "Kuasa Motor (P ∝ N³)", val: powerRatio, unit: `${Math.round(280 * powerRatio)} W`, color: powerRatio > 1.7 ? "bg-red-500" : "bg-amber-500" },
+                ].map((bar) => (
+                  <div key={bar.label}>
+                    <div className="mb-1 flex justify-between text-[11px]">
+                      <span className="font-medium text-slate-700">{bar.label}</span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {bar.val.toFixed(2)}× ({bar.unit})
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full transition-all duration-200 ${bar.color}`}
+                        style={{ width: `${Math.min(100, (bar.val / 2.8) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3 rounded-xl border border-blue-200/80 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800">
+            <span className="mr-1.5 text-blue-700">Inti Pati:</span>
+            {narrativeText}
+          </div>
+        </>
+      )}
     </div>
   );
 }
