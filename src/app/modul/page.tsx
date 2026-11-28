@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { MODULES_DATA } from "@/lib/modulesData";
+import ModuleVisuals from "@/components/ModuleVisuals";
 import {
   ArrowRight,
   CheckCircle2,
@@ -14,11 +15,18 @@ import {
   Calculator,
   AlertOctagon,
   MessageSquareText,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 export default function ModulPage() {
   const [activeId, setActiveId] = useState(MODULES_DATA[0].id);
   const [completed, setCompleted] = useState<Record<string, boolean>>({});
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    example: false,
+    pitfalls: false,
+    viva: false,
+  });
 
   const activeModule = MODULES_DATA.find((m) => m.id === activeId) || MODULES_DATA[0];
   const currentIndex = MODULES_DATA.findIndex((m) => m.id === activeId);
@@ -26,6 +34,16 @@ export default function ModulPage() {
 
   const toggleComplete = (id: string) => {
     setCompleted((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleSection = (key: string) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleSelectModule = (id: string) => {
+    setActiveId(id);
+    setOpenSections({ example: false, pitfalls: false, viva: false });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const layers = [
@@ -59,7 +77,7 @@ export default function ModulPage() {
                     return (
                       <button
                         key={m.id}
-                        onClick={() => setActiveId(m.id)}
+                        onClick={() => handleSelectModule(m.id)}
                         className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition ${
                           isActive
                             ? "bg-blue-600 font-semibold text-white shadow-sm"
@@ -87,7 +105,7 @@ export default function ModulPage() {
         </aside>
 
         {/* Main Module Reader */}
-        <article className="space-y-7 rounded-2xl border border-slate-200/90 bg-white/95 p-6 shadow-sm sm:p-9">
+        <article className="space-y-6 rounded-2xl border border-slate-200/90 bg-white/95 p-6 shadow-sm sm:p-8">
           {/* Header */}
           <div className="border-b border-slate-100 pb-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -135,6 +153,9 @@ export default function ModulPage() {
             </p>
           </section>
 
+          {/* Interactive Visual Widget (1 Modul, 1 Widget) */}
+          <ModuleVisuals moduleId={activeModule.id} />
+
           {/* 2. Huraian Fizik Mendalam (Explain) */}
           <section>
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
@@ -147,7 +168,6 @@ export default function ModulPage() {
               ))}
             </div>
 
-            {/* Konsep Utama */}
             <div className="mt-5">
               <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                 <Compass className="h-3.5 w-3.5 text-blue-600" />
@@ -186,75 +206,118 @@ export default function ModulPage() {
             </div>
           </section>
 
-          {/* 3. Contoh Pengiraan Berangka (Worked Example) */}
-          <section className="rounded-2xl border border-slate-200 bg-slate-50/80 p-5">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <Calculator className="h-4 w-4 text-blue-600" />
-              3. Contoh Pengiraan: {activeModule.workedExample.title}
-            </h2>
-            <div className="mt-3 grid gap-4 md:grid-cols-2">
-              <div className="rounded-xl bg-white p-3.5 ring-1 ring-slate-200/80">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Data Diberi
+          {/* Collapsible Cards (Supaya halaman tidak terlalu padat teks) */}
+          <div className="space-y-3">
+            {/* 3. Contoh Pengiraan (Collapsible) */}
+            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/70">
+              <button
+                onClick={() => toggleSection("example")}
+                className="flex w-full items-center justify-between p-4 text-left transition hover:bg-slate-100/70"
+              >
+                <span className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <Calculator className="h-4 w-4 text-blue-600" />
+                  3. Contoh Pengiraan: {activeModule.workedExample.title}
                 </span>
-                <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
-                  {activeModule.workedExample.given.map((g, i) => (
-                    <li key={i}>• {g}</li>
-                  ))}
-                </ul>
-              </div>
-              <div className="rounded-xl bg-white p-3.5 ring-1 ring-slate-200/80">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Langkah Penyelesaian
-                </span>
-                <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
-                  {activeModule.workedExample.steps.map((s, i) => (
-                    <li key={i} className="leading-relaxed">
-                      {s}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-            <div className="mt-3 rounded-xl bg-blue-600/10 px-4 py-2.5 text-xs font-bold text-blue-900 ring-1 ring-blue-200">
-              Keputusan: {activeModule.workedExample.result}
-            </div>
-          </section>
-
-          {/* 4. Kesalahan Lazim Pelajar */}
-          <section className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-amber-900">
-              <AlertOctagon className="h-4 w-4 text-amber-600" />
-              4. Kesalahan Lazim Pelajar FYP (Elakkan Ini!)
-            </h2>
-            <ul className="mt-2.5 space-y-2 text-xs leading-relaxed text-amber-950/90">
-              {activeModule.commonPitfalls.map((p, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-600" />
-                  <span>{p}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {/* 5. Soalan Refleksi & Persediaan Viva */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 ring-1 ring-slate-100">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <MessageSquareText className="h-4 w-4 text-indigo-600" />
-              5. Soalan Refleksi & Persediaan Viva
-            </h2>
-            <div className="mt-3 space-y-3">
-              {activeModule.vivaQuestions.map((vq, idx) => (
-                <div key={idx} className="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200/70">
-                  <p className="text-xs font-bold text-slate-900">S: {vq.question}</p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                    <span className="font-semibold text-indigo-700">Panduan Jawapan:</span>{" "}
-                    {vq.guidance}
-                  </p>
+                {openSections.example ? (
+                  <ChevronUp className="h-4 w-4 text-slate-500" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-slate-500" />
+                )}
+              </button>
+              {openSections.example && (
+                <div className="border-t border-slate-200/80 p-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="rounded-xl bg-white p-3.5 ring-1 ring-slate-200/80">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Data Diberi
+                      </span>
+                      <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
+                        {activeModule.workedExample.given.map((g, i) => (
+                          <li key={i}>• {g}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="rounded-xl bg-white p-3.5 ring-1 ring-slate-200/80">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Langkah Penyelesaian
+                      </span>
+                      <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
+                        {activeModule.workedExample.steps.map((s, i) => (
+                          <li key={i} className="leading-relaxed">
+                            {s}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <div className="mt-3 rounded-xl bg-blue-600/10 px-4 py-2.5 text-xs font-bold text-blue-900 ring-1 ring-blue-200">
+                    Keputusan: {activeModule.workedExample.result}
+                  </div>
                 </div>
-              ))}
-            </div>
-          </section>
+              )}
+            </section>
+
+            {/* 4. Kesalahan Lazim (Collapsible) */}
+            <section className="overflow-hidden rounded-2xl border border-amber-200 bg-amber-50/40">
+              <button
+                onClick={() => toggleSection("pitfalls")}
+                className="flex w-full items-center justify-between p-4 text-left transition hover:bg-amber-50"
+              >
+                <span className="flex items-center gap-2 text-sm font-bold text-amber-900">
+                  <AlertOctagon className="h-4 w-4 text-amber-600" />
+                  4. Kesalahan Lazim Pelajar FYP (Klik untuk semak)
+                </span>
+                {openSections.pitfalls ? (
+                  <ChevronUp className="h-4 w-4 text-amber-700" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-amber-700" />
+                )}
+              </button>
+              {openSections.pitfalls && (
+                <div className="border-t border-amber-200/70 p-4">
+                  <ul className="space-y-2 text-xs leading-relaxed text-amber-950/90">
+                    {activeModule.commonPitfalls.map((p, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-600" />
+                        <span>{p}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+
+            {/* 5. Soalan Refleksi & Viva (Collapsible) */}
+            <section className="overflow-hidden rounded-2xl border border-indigo-200/80 bg-indigo-50/30">
+              <button
+                onClick={() => toggleSection("viva")}
+                className="flex w-full items-center justify-between p-4 text-left transition hover:bg-indigo-50/70"
+              >
+                <span className="flex items-center gap-2 text-sm font-bold text-indigo-950">
+                  <MessageSquareText className="h-4 w-4 text-indigo-600" />
+                  5. Soalan Refleksi & Persediaan Viva (Klik untuk lihat panduan jawapan)
+                </span>
+                {openSections.viva ? (
+                  <ChevronUp className="h-4 w-4 text-indigo-700" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-indigo-700" />
+                )}
+              </button>
+              {openSections.viva && (
+                <div className="space-y-3 border-t border-indigo-200/70 p-4">
+                  {activeModule.vivaQuestions.map((vq, idx) => (
+                    <div key={idx} className="rounded-xl bg-white p-4 ring-1 ring-slate-200/70">
+                      <p className="text-xs font-bold text-slate-900">S: {vq.question}</p>
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                        <span className="font-semibold text-indigo-700">Panduan Jawapan:</span>{" "}
+                        {vq.guidance}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
 
           {/* Activity & FYP Bridge */}
           <section className="grid gap-4 sm:grid-cols-2">
@@ -290,10 +353,7 @@ export default function ModulPage() {
 
             {nextModule && (
               <button
-                onClick={() => {
-                  setActiveId(nextModule.id);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
+                onClick={() => handleSelectModule(nextModule.id)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 Seterusnya: {nextModule.code} — {nextModule.title}
