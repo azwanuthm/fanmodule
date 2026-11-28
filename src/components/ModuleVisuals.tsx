@@ -36,16 +36,50 @@ export default function ModuleVisuals({ moduleId }: Props) {
    M1: Simulator Halangan Duktus & Titik Operasi
    ========================================================= */
 function VisualM1DuctBlockage() {
-  const [blockage, setBlockage] = useState(30); // % sekatan damper/penapis
+  const [blockage, setBlockage] = useState(35); // % sekatan damper di salur keluar
 
-  // Pengiraan ringkas titik operasi
-  const flowQ = Number((1.35 - (blockage / 100) * 1.05).toFixed(2));
-  const pressurePa = Math.round(40 + Math.pow(blockage / 100, 1.35) * 185);
-  const isStall = blockage >= 72;
+  // Titik operasi tepat di atas lengkung Fan Curve (persamaan polinomial licin)
+  // t = 0 (aliran maksimum / free delivery) -> t = 1 (aliran rendah / stall)
+  const t = blockage / 100;
+  const flowQ = Number((1.35 - t * 1.05).toFixed(2)); // 1.35 -> 0.30 m3/s
 
-  // Koordinat titik operasi pada graf mini SVG (x: 30..210, y: 120..20)
-  const opX = 30 + (flowQ / 1.4) * 180;
-  const opY = 120 - (pressurePa / 250) * 100;
+  // Fungsi Fan Curve sebenar ΔPs(Q) untuk graf & bacaan supaya 100% sepadan
+  const getFanCurvePa = (q: number) => {
+    if (q < 0.55) {
+      // Zon stall (lekukan di kiri puncak)
+      return 165 + 45 * Math.sin(((q - 0.25) / 0.3) * (Math.PI / 2));
+    }
+    // Zon operasi stabil (cerun negatif dari puncak ~210 Pa ke 20 Pa)
+    const norm = (q - 0.55) / (1.4 - 0.55);
+    return 210 - 190 * Math.pow(norm, 1.55);
+  };
+
+  const pressurePa = Math.round(getFanCurvePa(flowQ));
+  const isStall = flowQ < 0.55;
+
+  // Pemetaan koordinat SVG graf (x: 32..218 untuk Q: 0..1.45, y: 120..18 untuk P: 0..240)
+  const mapX = (q: number) => 32 + (q / 1.45) * 186;
+  const mapY = (p: number) => 120 - (p / 240) * 102;
+
+  const opX = mapX(flowQ);
+  const opY = mapY(pressurePa);
+
+  // Jana laluan Fan Curve tepat daripada fungsi getFanCurvePa
+  const fanCurvePath = Array.from({ length: 28 }, (_, i) => {
+    const q = 0.2 + (i / 27) * 1.2;
+    const p = getFanCurvePa(q);
+    return `${i === 0 ? "M" : "L"} ${mapX(q).toFixed(1)} ${mapY(p).toFixed(1)}`;
+  }).join(" ");
+
+  // Jana laluan System Curve (ΔP = K * Q^2) yang melalui tepat titik operasi (flowQ, pressurePa)
+  const kSys = pressurePa / Math.pow(Math.max(0.15, flowQ), 2);
+  const sysCurvePath = Array.from({ length: 20 }, (_, i) => {
+    const q = (i / 19) * Math.min(1.42, flowQ * 1.25);
+    const p = Math.min(235, kSys * q * q);
+    return `${i === 0 ? "M" : "L"} ${mapX(q).toFixed(1)} ${mapY(p).toFixed(1)}`;
+  }).join(" ");
+
+  const gapHalf = Math.max(5, ((100 - blockage) / 100) * 38);
 
   return (
     <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-slate-50 to-blue-50/40 p-5">
@@ -53,7 +87,7 @@ function VisualM1DuctBlockage() {
         <div className="flex items-center gap-2">
           <Sliders className="h-4 w-4 text-blue-600" />
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-            Visualisasi Interaktif M1: Kesan Rintangan Sistem
+            Visualisasi Interaktif M1: Kesan Rintangan Sistem (Damper Salur Keluar)
           </h3>
         </div>
         <span
@@ -68,100 +102,83 @@ function VisualM1DuctBlockage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        {/* Rajah Duktus 2D */}
+        {/* Rajah Duktus Terbuka (Inlet -> Kipas -> Damper Salur Keluar -> Outlet) */}
         <div className="rounded-xl border border-slate-200 bg-white p-3">
-          <svg viewBox="0 0 280 130" className="h-36 w-full">
-            {/* Dinding Duktus */}
-            <rect x="15" y="22" width="250" height="86" fill="#F8FAFC" stroke="#475569" strokeWidth="2.5" rx="4" />
-            {/* Kipas di x=65 */}
-            <rect x="58" y="48" width="14" height="34" fill="#1E293B" rx="3" />
-            <line x1="65" y1="25" x2="65" y2="48" stroke="#64748B" strokeWidth="5" strokeLinecap="round" />
-            <line x1="65" y1="82" x2="65" y2="105" stroke="#64748B" strokeWidth="5" strokeLinecap="round" />
-            <text x="65" y="122" textAnchor="middle" className="fill-slate-500 text-[9px] font-bold">
+          <svg viewBox="0 0 290 135" className="h-36 w-full">
+            {/* Dinding Duktus Atas & Bawah (Terbuka di kiri & kanan) */}
+            <rect x="24" y="24" width="234" height="82" fill="#F8FAFC" />
+            <line x1="20" y1="24" x2="260" y2="24" stroke="#334155" strokeWidth="3" />
+            <line x1="20" y1="106" x2="260" y2="106" stroke="#334155" strokeWidth="3" />
+
+            {/* Label Inlet & Outlet */}
+            <text x="12" y="16" className="fill-blue-700 text-[8.5px] font-bold">
+              INLET →
+            </text>
+            <text x="278" y="16" textAnchor="end" className="fill-slate-600 text-[8.5px] font-bold">
+              OUTLET →
+            </text>
+
+            {/* Kipas di x=80 */}
+            <rect x="74" y="49" width="12" height="32" fill="#0F172A" rx="3" />
+            <line x1="80" y1="27" x2="80" y2="49" stroke="#64748B" strokeWidth="5" strokeLinecap="round" />
+            <line x1="80" y1="81" x2="80" y2="103" stroke="#64748B" strokeWidth="5" strokeLinecap="round" />
+            <text x="80" y="122" textAnchor="middle" className="fill-slate-700 text-[9px] font-bold">
               Kipas 400mm
             </text>
 
-            {/* Garisan Aliran Udara */}
-            {[36, 65, 94].map((y, idx) => (
-              <g key={idx}>
-                <line
-                  x1="22"
-                  y1={y}
-                  x2={182}
-                  y2={y}
-                  stroke={isStall ? "#EF4444" : "#2563EB"}
-                  strokeWidth={Math.max(1.2, 3.2 - blockage / 45)}
-                  strokeDasharray="6 4"
-                />
-                <polygon
-                  points={`182,${y - 3} 190,${y} 182,${y + 3}`}
-                  fill={isStall ? "#EF4444" : "#2563EB"}
-                />
-              </g>
-            ))}
+            {/* Aliran Udara Masuk & Keluar Melalui Bukaan Damper */}
+            <g stroke={isStall ? "#EF4444" : "#2563EB"} strokeWidth={Math.max(1.3, 3.0 - blockage / 45)} fill="none">
+              {/* Garisan tengah lurus terus keluar */}
+              <line x1="14" y1="65" x2="266" y2="65" strokeDasharray="6 4" />
+              {/* Garisan atas menumpu ke bukaan damper */}
+              <path d={`M 14 40 L 145 40 Q 185 40 205 ${65 - gapHalf * 0.5} L 266 ${65 - gapHalf * 0.5}`} strokeDasharray="6 4" />
+              {/* Garisan bawah menumpu ke bukaan damper */}
+              <path d={`M 14 90 L 145 90 Q 185 90 205 ${65 + gapHalf * 0.5} L 266 ${65 + gapHalf * 0.5}`} strokeDasharray="6 4" />
+            </g>
+            <polygon points="266,62 274,65 266,68" fill={isStall ? "#EF4444" : "#2563EB"} />
 
-            {/* Sekatan / Penapis di x=205 */}
-            <rect
-              x="202"
-              y="23"
-              width="12"
-              height={(blockage / 100) * 42}
-              fill="#F59E0B"
-              opacity="0.9"
-            />
-            <rect
-              x="202"
-              y={107 - (blockage / 100) * 42}
-              width="12"
-              height={(blockage / 100) * 42}
-              fill="#F59E0B"
-              opacity="0.9"
-            />
-            <text x="208" y="122" textAnchor="middle" className="fill-amber-700 text-[9px] font-bold">
-              Sekatan ({blockage}%)
+            {/* Damper / Sekatan di Salur Keluar (Downstream x=205) */}
+            <rect x="200" y="25" width="10" height={40 - gapHalf} fill="#F59E0B" />
+            <rect x="200" y={65 + gapHalf} width="10" height={40 - gapHalf} fill="#F59E0B" />
+            <text x="205" y="122" textAnchor="middle" className="fill-amber-700 text-[9px] font-bold">
+              Damper ({blockage}% Tutup)
             </text>
           </svg>
         </div>
 
-        {/* Mini Graf Fan Curve vs System Curve */}
+        {/* Mini Graf Fan Curve vs System Curve (Persilangan Tepat) */}
         <div className="rounded-xl border border-slate-200 bg-white p-3">
           <svg viewBox="0 0 240 140" className="h-36 w-full">
             {/* Paksi */}
-            <line x1="30" y1="120" x2="220" y2="120" stroke="#94A3B8" strokeWidth="1.5" />
-            <line x1="30" y1="15" x2="30" y2="120" stroke="#94A3B8" strokeWidth="1.5" />
-            <text x="125" y="135" textAnchor="middle" className="fill-slate-500 text-[9px] font-semibold">
+            <line x1="32" y1="120" x2="222" y2="120" stroke="#94A3B8" strokeWidth="1.5" />
+            <line x1="32" y1="14" x2="32" y2="120" stroke="#94A3B8" strokeWidth="1.5" />
+            <text x="127" y="135" textAnchor="middle" className="fill-slate-500 text-[9px] font-semibold">
               Kadar Aliran Q (m³/s)
             </text>
-            <text x="12" y="70" textAnchor="middle" transform="rotate(-90 12 70)" className="fill-slate-500 text-[9px] font-semibold">
+            <text x="12" y="68" textAnchor="middle" transform="rotate(-90 12 68)" className="fill-slate-500 text-[9px] font-semibold">
               ΔPs (Pa)
             </text>
 
-            {/* Zon Stall */}
-            <rect x="30" y="15" width="48" height="105" fill="#FEE2E2" opacity="0.5" />
-            <text x="54" y="27" textAnchor="middle" className="fill-red-600 text-[8px] font-bold">
+            {/* Zon Stall (Q < 0.55) */}
+            <rect x="32" y="14" width={mapX(0.55) - 32} height="106" fill="#FEE2E2" opacity="0.55" />
+            <text x={(32 + mapX(0.55)) / 2} y="25" textAnchor="middle" className="fill-red-600 text-[8px] font-bold">
               STALL
             </text>
 
             {/* Fan Curve (Biru) */}
-            <path
-              d="M 35 45 Q 65 55 85 40 Q 145 52 210 112"
-              fill="none"
-              stroke="#2563EB"
-              strokeWidth="2.5"
-            />
+            <path d={fanCurvePath} fill="none" stroke="#2563EB" strokeWidth="2.5" />
 
             {/* System Curve (Oren) */}
-            <path
-              d={`M 30 120 Q ${opX * 0.72} ${120 - (120 - opY) * 0.3} ${opX} ${opY} L ${Math.min(215, opX + 25)} ${Math.max(18, opY - 25)}`}
-              fill="none"
-              stroke="#F59E0B"
-              strokeWidth="2"
-              strokeDasharray="4 2"
-            />
+            <path d={sysCurvePath} fill="none" stroke="#F59E0B" strokeWidth="2" strokeDasharray="4 2" />
 
-            {/* Titik Operasi */}
+            {/* Titik Operasi Tepat pada Persilangan */}
             <circle cx={opX} cy={opY} r="5.5" fill={isStall ? "#DC2626" : "#059669"} stroke="#FFF" strokeWidth="2" />
-            <text x={Math.min(180, opX + 8)} y={Math.max(28, opY - 6)} className="fill-slate-800 text-[9px] font-bold">
+            <text
+              x={opX > 145 ? opX - 8 : opX + 8}
+              y={opY < 32 ? opY + 14 : opY - 8}
+              textAnchor={opX > 145 ? "end" : "start"}
+              className="fill-slate-900 text-[9px] font-bold"
+            >
               ({flowQ} m³/s, {pressurePa} Pa)
             </text>
           </svg>
@@ -171,8 +188,8 @@ function VisualM1DuctBlockage() {
       {/* Kawalan Slider */}
       <div className="mt-3 rounded-xl bg-white p-3 ring-1 ring-slate-200/80">
         <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-700">Seret Tahap Sekatan Duktus / Penapis Tersumbat:</span>
-          <span className="font-mono font-bold text-blue-700">{blockage}%</span>
+          <span className="font-semibold text-slate-700">Seret Tahap Sekatan Damper (Rintangan Salur Keluar):</span>
+          <span className="font-mono font-bold text-blue-700">{blockage}% Tutup</span>
         </div>
         <input
           type="range"
@@ -195,7 +212,7 @@ function VisualM1DuctBlockage() {
           <div className="rounded-lg bg-slate-50 p-1.5">
             <span className="block text-slate-500">Status Sistem</span>
             <span className={`font-bold ${isStall ? "text-red-600" : "text-emerald-600"}`}>
-              {isStall ? "Rintangan Terlalu Tinggi" : "Seimbang"}
+              {isStall ? "Zon Stall (Tak Stabil)" : "Seimbang"}
             </span>
           </div>
         </div>
@@ -205,18 +222,18 @@ function VisualM1DuctBlockage() {
 }
 
 /* =========================================================
-   M2: Visualisasi Persamaan Euler & Pusaran (Swirl)
+   M2: Visualisasi Persamaan Euler & Pusaran (Swirl + Stator Jelas)
    ========================================================= */
 function VisualM2EulerSwirl() {
   const [rpm, setRpm] = useState(1450);
-  const [hasStator, setHasStator] = useState(false);
+  const [hasStator, setHasStator] = useState(true);
 
   const omega = (2 * Math.PI * rpm) / 60;
   const uMid = omega * 0.135;
   const vTheta2 = 0.42 * uMid;
   const deltaH0 = uMid * vTheta2; // J/kg
   const deltaPtIdeal = 1.184 * deltaH0;
-  const swirlAngle = Math.min(48, Math.round((rpm / 2400) * 45));
+  const swirlAmp = Math.min(22, Math.round((rpm / 2400) * 20));
 
   return (
     <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-slate-50 to-blue-50/40 p-5">
@@ -224,7 +241,7 @@ function VisualM2EulerSwirl() {
         <div className="flex items-center gap-2">
           <Sliders className="h-4 w-4 text-blue-600" />
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-            Visualisasi Interaktif M2: Aliran Masuk Lurus vs Pusaran (Swirl) Keluar
+            Visualisasi Interaktif M2: Aliran Masuk, Pusaran (Swirl) & Fungsi Stator
           </h3>
         </div>
         <label className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
@@ -232,82 +249,102 @@ function VisualM2EulerSwirl() {
             type="checkbox"
             checked={hasStator}
             onChange={(e) => setHasStator(e.target.checked)}
-            className="accent-blue-600"
+            className="accent-emerald-600"
           />
-          Tambah Stator (Pemulihan Swirl)
+          Pasang Bilah Stator (Pemulihan Swirl)
         </label>
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-3">
-        <svg viewBox="0 0 460 135" className="h-36 w-full">
-          {/* Duktus */}
-          <line x1="20" y1="22" x2="440" y2="22" stroke="#475569" strokeWidth="2.5" />
-          <line x1="20" y1="112" x2="440" y2="112" stroke="#475569" strokeWidth="2.5" />
+        <svg viewBox="0 0 500 165" className="h-44 w-full">
+          {/* Dinding Duktus */}
+          <rect x="20" y="26" width="460" height="106" fill="#F8FAFC" />
+          <line x1="16" y1="26" x2="484" y2="26" stroke="#334155" strokeWidth="3" />
+          <line x1="16" y1="132" x2="484" y2="132" stroke="#334155" strokeWidth="3" />
 
-          {/* Aliran Masuk Lurus (V_theta1 = 0) */}
-          {[38, 67, 96].map((y, i) => (
+          {/* 1. Aliran Masuk Lurus (V_theta1 = 0) */}
+          {[46, 79, 112].map((y, i) => (
             <g key={i}>
-              <line x1="30" y1={y} x2="155" y2={y} stroke="#2563EB" strokeWidth="2" />
-              <polygon points={`155,${y - 3} 163,${y} 155,${y + 3}`} fill="#2563EB" />
+              <line x1="28" y1={y} x2="140" y2={y} stroke="#2563EB" strokeWidth="2.2" />
+              <polygon points={`140,${y - 3.5} 148,${y} 140,${y + 3.5}`} fill="#2563EB" />
             </g>
           ))}
-          <text x="90" y="15" textAnchor="middle" className="fill-blue-700 text-[10px] font-bold">
-            Aliran Masuk Paksi (Vθ₁ = 0)
+          <text x="85" y="18" textAnchor="middle" className="fill-blue-700 text-[10px] font-bold">
+            1. Masuk Lurus (Vθ₁ = 0)
           </text>
 
-          {/* Rotor */}
-          <rect x="172" y="48" width="18" height="38" fill="#0F172A" rx="3" />
-          <rect x="177" y="25" width="8" height="23" fill="#64748B" rx="2" />
-          <rect x="177" y="86" width="8" height="23" fill="#64748B" rx="2" />
-          <text x="181" y="128" textAnchor="middle" className="fill-slate-700 text-[9px] font-bold">
-            Rotor ({rpm} RPM)
+          {/* 2. Rotor Berputar */}
+          <rect x="156" y="58" width="22" height="42" fill="#0F172A" rx="4" />
+          {/* Bilah Rotor Atas & Bawah */}
+          <path d="M 162 29 L 172 29 L 170 58 L 164 58 Z" fill="#64748B" stroke="#334155" strokeWidth="1" />
+          <path d="M 164 100 L 170 100 L 172 129 L 162 129 Z" fill="#64748B" stroke="#334155" strokeWidth="1" />
+          <text x="167" y="150" textAnchor="middle" className="fill-slate-800 text-[9.5px] font-bold">
+            ROTOR ({rpm} RPM)
           </text>
 
-          {/* Aliran Berpusar selepas Rotor */}
-          {[38, 67, 96].map((y, i) => (
-            <path
-              key={i}
-              d={`M 196 ${y} Q 235 ${y + swirlAngle * 0.45} 275 ${y - swirlAngle * 0.25}`}
-              fill="none"
-              stroke="#7C3AED"
-              strokeWidth="2.2"
-            />
+          {/* 3. Aliran Berpusar (Swirl) antara Rotor dan Stator */}
+          {[46, 79, 112].map((y, i) => (
+            <g key={i}>
+              <path
+                d={`M 184 ${y} Q 218 ${y + swirlAmp} 252 ${y - swirlAmp * 0.45} T 292 ${y}`}
+                fill="none"
+                stroke="#7C3AED"
+                strokeWidth="2.3"
+              />
+              <polygon points={`290,${y - 3.5} 298,${y} 290,${y + 3.5}`} fill="#7C3AED" />
+            </g>
           ))}
-          <text x="235" y="15" textAnchor="middle" className="fill-violet-700 text-[10px] font-bold">
-            Pusaran Swirl (Vθ₂ = {vTheta2.toFixed(1)} m/s)
+          <text x="238" y="18" textAnchor="middle" className="fill-violet-700 text-[10px] font-bold">
+            2. Pusaran Swirl (Vθ₂ = {vTheta2.toFixed(1)} m/s)
           </text>
 
-          {/* Stator (jika aktif) */}
+          {/* 4. Stator (Bilah Pemandu Pegun Melengkung) */}
           {hasStator ? (
             <>
-              <rect x="285" y="24" width="10" height="86" fill="#059669" opacity="0.25" stroke="#059669" strokeDasharray="3 2" />
-              <text x="290" y="128" textAnchor="middle" className="fill-emerald-700 text-[9px] font-bold">
-                Stator
+              {/* Zon Stator dengan bilah melengkung pegun yang jelas */}
+              <rect x="304" y="28" width="34" height="102" fill="#ECFDF5" stroke="#10B981" strokeWidth="1" strokeDasharray="3 2" />
+              {[42, 66, 92, 116].map((y, i) => (
+                <path
+                  key={i}
+                  d={`M 308 ${y + 5} Q 320 ${y - 4} 334 ${y}`}
+                  fill="none"
+                  stroke="#059669"
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                />
+              ))}
+              <text x="321" y="150" textAnchor="middle" className="fill-emerald-700 text-[9.5px] font-bold">
+                STATOR (PEGUN)
               </text>
-              {[38, 67, 96].map((y, i) => (
+
+              {/* Aliran Keluar Lurus selepas Stator */}
+              {[46, 79, 112].map((y, i) => (
                 <g key={i}>
-                  <line x1="305" y1={y} x2="425" y2={y} stroke="#059669" strokeWidth="2.2" />
-                  <polygon points={`425,${y - 3} 433,${y} 425,${y + 3}`} fill="#059669" />
+                  <line x1="346" y1={y} x2="466" y2={y} stroke="#059669" strokeWidth="2.3" />
+                  <polygon points={`466,${y - 3.5} 474,${y} 466,${y + 3.5}`} fill="#059669" />
                 </g>
               ))}
-              <text x="370" y="15" textAnchor="middle" className="fill-emerald-700 text-[10px] font-bold">
-                Aliran Diluruskan (+Tekanan Statik)
+              <text x="410" y="18" textAnchor="middle" className="fill-emerald-700 text-[10px] font-bold">
+                3. Aliran Diluruskan (+Tekanan Statik)
               </text>
             </>
           ) : (
             <>
-              {[38, 67, 96].map((y, i) => (
+              {[46, 79, 112].map((y, i) => (
                 <path
                   key={i}
-                  d={`M 275 ${y - swirlAngle * 0.25} Q 345 ${y + swirlAngle * 0.5} 425 ${y - swirlAngle * 0.3}`}
+                  d={`M 298 ${y} Q 345 ${y + swirlAmp * 1.1} 390 ${y - swirlAmp * 0.6} T 470 ${y}`}
                   fill="none"
                   stroke="#7C3AED"
-                  strokeWidth="2"
-                  strokeDasharray="5 3"
+                  strokeWidth="2.1"
+                  strokeDasharray="6 3"
                 />
               ))}
-              <text x="365" y="15" textAnchor="middle" className="fill-slate-500 text-[10px] font-semibold">
-                Tenaga Swirl Kekal (Tiada Stator)
+              <text x="395" y="18" textAnchor="middle" className="fill-slate-500 text-[10px] font-semibold">
+                3. Swirl Terbazir (Tiada Stator)
+              </text>
+              <text x="395" y="150" textAnchor="middle" className="fill-slate-400 text-[9px] font-semibold">
+                (Tiada Stator Dipasang)
               </text>
             </>
           )}
@@ -350,7 +387,7 @@ function VisualM2EulerSwirl() {
 }
 
 /* =========================================================
-   M3: Makmal Mini Bilah Tanpa Twist vs Auto-Twist
+   M3: Makmal Mini Bilah Tanpa Twist vs Auto-Twist (Sudut Tepat)
    ========================================================= */
 function VisualM3TwistLab() {
   const [autoTwist, setAutoTwist] = useState(false);
@@ -361,13 +398,18 @@ function VisualM3TwistLab() {
     { name: "Hujung (90% r)", u: 28.8, vz: 9.1, phi: 17.5 },
   ];
 
+  // Semua sudut (phi dan beta) dilukis secara trigonometri tepat melalui pusat (cx, cy)
+  const cx = 95;
+  const cy = 62;
+  const lineLen = 58;
+
   return (
     <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-slate-50 to-blue-50/40 p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Sliders className="h-4 w-4 text-blue-600" />
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-            Visualisasi Interaktif M3: Mengapa Bilah Mesti Mempunyai Twist?
+            Visualisasi Interaktif M3: Sudut Aliran (φ) vs Sudut Bilah (β)
           </h3>
         </div>
         <div className="flex rounded-xl bg-white p-1 ring-1 ring-slate-200">
@@ -394,7 +436,14 @@ function VisualM3TwistLab() {
         {stations.map((st) => {
           const beta = autoTwist ? st.phi + 5.0 : 28.9;
           const alpha = Number((beta - st.phi).toFixed(1));
-          const isBad = alpha < 0 || alpha > 11.5;
+          const isBad = alpha < 0 || alpha > 11.0;
+
+          // Trigonometri tepat untuk garisan aliran relatif W pada sudut phi (dari atas-kiri ke bawah-kanan)
+          const phiRad = (st.phi * Math.PI) / 180;
+          const wx1 = cx - lineLen * Math.cos(phiRad);
+          const wy1 = cy - lineLen * Math.sin(phiRad);
+          const wx2 = cx + lineLen * Math.cos(phiRad);
+          const wy2 = cy + lineLen * Math.sin(phiRad);
 
           return (
             <div
@@ -410,45 +459,54 @@ function VisualM3TwistLab() {
                     isBad ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700"
                   }`}
                 >
-                  α = {alpha}°
+                  α = {alpha > 0 ? `+${alpha}` : alpha}°
                 </span>
               </div>
 
-              <svg viewBox="0 0 180 100" className="my-2 h-24 w-full">
-                {/* Satah putaran */}
-                <line x1="15" y1="68" x2="165" y2="68" stroke="#CBD5E1" strokeDasharray="3 3" />
-                {/* Aliran relatif W */}
-                <line
-                  x1="35"
-                  y1={68 - Math.tan((st.phi * Math.PI) / 180) * 45}
-                  x2="130"
-                  y2="68"
-                  stroke="#7C3AED"
-                  strokeWidth="1.8"
-                  strokeDasharray="4 2"
-                />
-                {/* Aerofoil berputar mengikut sudut beta */}
-                <g transform={`translate(90, 56) rotate(${beta})`}>
-                  <ellipse
-                    cx="0"
-                    cy="0"
-                    rx="38"
-                    ry="6"
-                    fill={isBad ? "#FCA5A5" : "#93C5FD"}
+              <svg viewBox="0 0 190 116" className="my-2 h-28 w-full">
+                {/* Satah Putaran (Garis rujukan U = 0°) */}
+                <line x1="14" y1={cy} x2="176" y2={cy} stroke="#CBD5E1" strokeWidth="1.2" strokeDasharray="3 3" />
+                <text x="174" y={cy - 4} textAnchor="end" className="fill-slate-400 text-[8px] font-semibold">
+                  Satah U (0°)
+                </text>
+
+                {/* Profil Aerofoil NACA (Leading Edge bulat di kiri, Trailing Edge tajam di kanan) diputar tepat β° */}
+                <g transform={`translate(${cx}, ${cy}) rotate(${beta})`}>
+                  <path
+                    d="M -36,0 C -36,-7 -18,-9 2,-5 C 18,-2 30,0 38,0 C 30,2 14,4 -8,4 C -24,4 -36,5 -36,0 Z"
+                    fill={isBad ? "rgba(252, 165, 165, 0.75)" : "rgba(147, 197, 253, 0.75)"}
                     stroke={isBad ? "#DC2626" : "#2563EB"}
-                    strokeWidth="2"
+                    strokeWidth="1.8"
                   />
+                  {/* Garis kord bilah */}
+                  <line x1="-42" y1="0" x2="42" y2="0" stroke={isBad ? "#DC2626" : "#1D4ED8"} strokeWidth="1" strokeDasharray="2 2" />
                 </g>
+
+                {/* Garis Aliran Relatif W pada sudut tepat φ° melalui pusat yang sama */}
+                <line
+                  x1={wx1}
+                  y1={wy1}
+                  x2={wx2}
+                  y2={wy2}
+                  stroke="#7C3AED"
+                  strokeWidth="2"
+                  strokeDasharray="5 3"
+                />
+                <circle cx={wx1} cy={wy1} r="2.5" fill="#7C3AED" />
+                <text x={Math.max(18, wx1 - 2)} y={Math.max(12, wy1 - 5)} className="fill-violet-700 text-[8.5px] font-bold">
+                  W (φ={st.phi}°)
+                </text>
+
                 {isBad && (
-                  <text x="90" y="18" textAnchor="middle" className="fill-red-600 text-[9px] font-bold">
-                    {alpha < 0 ? "Angkatan Negatif / Sekat!" : "Risiko Stall!"}
+                  <text x="95" y="109" textAnchor="middle" className="fill-red-600 text-[9px] font-bold">
+                    {alpha < 0 ? "Aliran hentam belakang bilah (α negatif!)" : "α terlalu tinggi (Hampir Stall!)"}
                   </text>
                 )}
               </svg>
 
-              <div className="flex justify-between text-[10px] text-slate-600">
+              <div className="flex justify-between border-t border-slate-100 pt-1.5 text-[10px] text-slate-600">
                 <span>U = {st.u} m/s</span>
-                <span>φ = {st.phi}°</span>
+                <span className="text-violet-700 font-semibold">φ = {st.phi}°</span>
                 <span className="font-bold text-slate-900">β = {beta.toFixed(1)}°</span>
               </div>
             </div>
@@ -460,7 +518,7 @@ function VisualM3TwistLab() {
 }
 
 /* =========================================================
-   M4: Kalkulator Visual Fan Laws (Q, ΔP, P)
+   M4: Kalkulator Visual Fan Laws + Graf Anjakan Fan Curve
    ========================================================= */
 function VisualM4FanLaws() {
   const [rpmRatio, setRpmRatio] = useState(1.2); // N2 / N1
@@ -470,54 +528,125 @@ function VisualM4FanLaws() {
   const powerRatio = Math.pow(rpmRatio, 3);
   const newRpm = Math.round(1450 * rpmRatio);
 
+  // Fungsi pemetaan graf (Q: 0..2.0 m3/s -> x: 34..230; P: 0..420 Pa -> y: 125..16)
+  const mapX = (q: number) => 34 + (q / 2.0) * 196;
+  const mapY = (p: number) => 125 - (p / 420) * 109;
+
+  // Lengkung asal pada 1450 RPM (Q1: 0.25..1.4, P1: 210..20)
+  const buildCurve = (scaleN: number) =>
+    Array.from({ length: 20 }, (_, i) => {
+      const qBase = 0.25 + (i / 19) * 1.15;
+      const norm = (qBase - 0.25) / 1.15;
+      const pBase = 210 - 190 * Math.pow(norm, 1.5);
+      const q = qBase * scaleN;
+      const p = pBase * scaleN * scaleN;
+      return `${i === 0 ? "M" : "L"} ${mapX(q).toFixed(1)} ${Math.max(14, mapY(p)).toFixed(1)}`;
+    }).join(" ");
+
+  const curveN1 = buildCurve(1.0);
+  const curveN2 = buildCurve(rpmRatio);
+
+  // Titik BEP asal (1.0 m3/s, 160 Pa) & BEP baharu
+  const bep1X = mapX(1.0);
+  const bep1Y = mapY(160);
+  const bep2X = mapX(1.0 * qRatio);
+  const bep2Y = Math.max(16, mapY(160 * pRatio));
+
+  // System Curve melalui BEP1 & BEP2 (ΔP = 160 * Q^2)
+  const sysPath = Array.from({ length: 18 }, (_, i) => {
+    const q = (i / 17) * 1.55;
+    const p = Math.min(410, 160 * q * q);
+    return `${i === 0 ? "M" : "L"} ${mapX(q).toFixed(1)} ${mapY(p).toFixed(1)}`;
+  }).join(" ");
+
   return (
     <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-slate-50 to-blue-50/40 p-5">
       <div className="mb-3 flex items-center gap-2">
         <Sliders className="h-4 w-4 text-blue-600" />
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-          Visualisasi Interaktif M4: Kesan Kuasa Tiga (N³) dalam Fan Laws
+          Visualisasi Interaktif M4: Anjakan Fan Curve & Lonjakan Kuasa (N³)
         </h3>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-700">
-            Ubah Kelajuan Putaran (Asal: 1450 RPM → Baharu: {newRpm} RPM)
-          </span>
-          <span className="font-mono font-bold text-blue-700">{rpmRatio.toFixed(2)}× RPM</span>
-        </div>
-        <input
-          type="range"
-          min={0.7}
-          max={1.4}
-          step={0.05}
-          value={rpmRatio}
-          onChange={(e) => setRpmRatio(Number(e.target.value))}
-          className="eng-slider mt-2"
-        />
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Graf Anjakan Fan Curve N1 -> N2 */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <svg viewBox="0 0 250 148" className="h-44 w-full">
+            <line x1="34" y1="125" x2="235" y2="125" stroke="#94A3B8" strokeWidth="1.5" />
+            <line x1="34" y1="14" x2="34" y2="125" stroke="#94A3B8" strokeWidth="1.5" />
+            <text x="135" y="142" textAnchor="middle" className="fill-slate-500 text-[9px] font-semibold">
+              Kadar Aliran Q (m³/s)
+            </text>
+            <text x="12" y="70" textAnchor="middle" transform="rotate(-90 12 70)" className="fill-slate-500 text-[9px] font-semibold">
+              ΔPs (Pa)
+            </text>
 
-        {/* Bar Perbandingan */}
-        <div className="mt-4 space-y-3">
-          {[
-            { label: "Kadar Aliran (Q ∝ N)", val: qRatio, unit: `${(1.0 * qRatio).toFixed(2)} m³/s`, color: "bg-blue-500" },
-            { label: "Tekanan Statik (ΔP ∝ N²)", val: pRatio, unit: `${Math.round(160 * pRatio)} Pa`, color: "bg-indigo-500" },
-            { label: "Kuasa Motor (P ∝ N³)", val: powerRatio, unit: `${Math.round(280 * powerRatio)} W`, color: powerRatio > 1.8 ? "bg-red-500" : "bg-amber-500" },
-          ].map((bar) => (
-            <div key={bar.label}>
-              <div className="mb-1 flex justify-between text-xs">
-                <span className="font-medium text-slate-700">{bar.label}</span>
-                <span className="font-mono font-bold text-slate-900">
-                  {bar.val.toFixed(2)}× ({bar.unit})
-                </span>
-              </div>
-              <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className={`h-full rounded-full transition-all duration-200 ${bar.color}`}
-                  style={{ width: `${Math.min(100, (bar.val / 2.8) * 100)}%` }}
-                />
-              </div>
+            {/* System Curve (Oren) */}
+            <path d={sysPath} fill="none" stroke="#F59E0B" strokeWidth="1.8" strokeDasharray="4 3" />
+
+            {/* Fan Curve Asal N1 = 1450 RPM (Kelabu/Biru Putus) */}
+            <path d={curveN1} fill="none" stroke="#94A3B8" strokeWidth="2" strokeDasharray="5 3" />
+            <circle cx={bep1X} cy={bep1Y} r="4" fill="#64748B" />
+            <text x={bep1X + 6} y={bep1Y + 12} className="fill-slate-500 text-[8px] font-bold">
+              N₁ (1450 RPM)
+            </text>
+
+            {/* Fan Curve Baharu N2 (Biru Terang) */}
+            <path d={curveN2} fill="none" stroke="#2563EB" strokeWidth="2.6" />
+            <circle cx={bep2X} cy={bep2Y} r="5" fill="#2563EB" stroke="#FFF" strokeWidth="1.8" />
+            <text
+              x={bep2X > 165 ? bep2X - 8 : bep2X + 8}
+              y={bep2Y < 28 ? bep2Y + 14 : bep2Y - 6}
+              textAnchor={bep2X > 165 ? "end" : "start"}
+              className="fill-blue-700 text-[8.5px] font-bold"
+            >
+              N₂ ({newRpm} RPM)
+            </text>
+          </svg>
+        </div>
+
+        {/* Kawalan Slider + Bar Perbandingan */}
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4">
+          <div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-700">Kelajuan Baharu (N₂):</span>
+              <span className="font-mono font-bold text-blue-700">
+                {newRpm} RPM ({rpmRatio.toFixed(2)}×)
+              </span>
             </div>
-          ))}
+            <input
+              type="range"
+              min={0.7}
+              max={1.4}
+              step={0.05}
+              value={rpmRatio}
+              onChange={(e) => setRpmRatio(Number(e.target.value))}
+              className="eng-slider mt-2"
+            />
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {[
+              { label: "Aliran (Q ∝ N)", val: qRatio, unit: `${(1.0 * qRatio).toFixed(2)} m³/s`, color: "bg-blue-500" },
+              { label: "Tekanan (ΔP ∝ N²)", val: pRatio, unit: `${Math.round(160 * pRatio)} Pa`, color: "bg-indigo-500" },
+              { label: "Kuasa Motor (P ∝ N³)", val: powerRatio, unit: `${Math.round(280 * powerRatio)} W`, color: powerRatio > 1.7 ? "bg-red-500" : "bg-amber-500" },
+            ].map((bar) => (
+              <div key={bar.label}>
+                <div className="mb-1 flex justify-between text-[11px]">
+                  <span className="font-medium text-slate-700">{bar.label}</span>
+                  <span className="font-mono font-bold text-slate-900">
+                    {bar.val.toFixed(2)}× ({bar.unit})
+                  </span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className={`h-full rounded-full transition-all duration-200 ${bar.color}`}
+                    style={{ width: `${Math.min(100, (bar.val / 2.8) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>
@@ -634,7 +763,7 @@ function VisualM5TradeoffRadar() {
 }
 
 /* =========================================================
-   M6: Rajah Hirisan 7 Stesen Bilah (BEMT ke CAD)
+   M6: Rajah Bilah & 7 Stesen Jejari (BEMT ke SolidWorks Loft)
    ========================================================= */
 function VisualM6BladeSlices() {
   const [activeIdx, setActiveIdx] = useState(3);
@@ -654,36 +783,69 @@ function VisualM6BladeSlices() {
       <div className="mb-3 flex items-center gap-2">
         <Sliders className="h-4 w-4 text-blue-600" />
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-          Visualisasi Interaktif M6: Klik Mana-Mana 7 Stesen Bilah (BEMT → SolidWorks Loft)
+          Visualisasi Interaktif M6: Rajah Bilah & Hirisan 7 Stesen Jejari (BEMT → CAD)
         </h3>
       </div>
 
       <div className="grid items-center gap-4 md:grid-cols-2">
-        {/* Bilah Terhiris 7 Jalur */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex flex-col-reverse gap-1">
-            {stations.map((s, idx) => (
-              <button
-                key={s.id}
-                onClick={() => setActiveIdx(idx)}
-                className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  activeIdx === idx
-                    ? "bg-blue-600 text-white shadow-sm"
-                    : "bg-slate-100 text-slate-700 hover:bg-blue-50"
-                }`}
-                style={{ width: `${72 + (s.c - 50) * 2.2}%`, margin: "0 auto" }}
-              >
-                <span>Stesen {s.id}</span>
-                <span className="font-mono text-[10px]">r = {s.r} mm</span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 rounded-b-xl bg-slate-800 py-1.5 text-center text-[10px] font-bold text-slate-200">
-            HAB ROTOR (Ø140 mm)
-          </div>
+        {/* Rajah SVG Bilah Sebenar dengan 7 Stesen Boleh Klik */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <svg viewBox="0 0 260 220" className="h-56 w-full">
+            {/* Paksi Jejari r */}
+            <line x1="28" y1="188" x2="28" y2="18" stroke="#94A3B8" strokeWidth="1.5" strokeDasharray="3 3" />
+            <text x="14" y="105" textAnchor="middle" transform="rotate(-90 14 105)" className="fill-slate-500 text-[9px] font-bold">
+              Jejari r (70 mm → 200 mm)
+            </text>
+
+            {/* Hab Rotor di Bawah */}
+            <path d="M 65 186 Q 145 174 225 186 L 225 210 L 65 210 Z" fill="#1E293B" />
+            <text x="145" y="201" textAnchor="middle" className="fill-white text-[9px] font-bold">
+              HAB ROTOR (r_hub = 70 mm)
+            </text>
+
+            {/* 7 Stesen Hirisan pada Profil Bilah */}
+            {stations.map((s, idx) => {
+              const yBottom = 180 - idx * 23;
+              const yTop = yBottom - 22;
+              const halfW = (s.c / 65) * 48;
+              const isSelected = idx === activeIdx;
+
+              return (
+                <g
+                  key={s.id}
+                  onClick={() => setActiveIdx(idx)}
+                  className="cursor-pointer"
+                >
+                  <rect
+                    x={145 - halfW}
+                    y={yTop}
+                    width={halfW * 2}
+                    height={21}
+                    rx="3"
+                    fill={isSelected ? "#2563EB" : "#E2E8F0"}
+                    stroke={isSelected ? "#1D4ED8" : "#94A3B8"}
+                    strokeWidth={isSelected ? "2" : "1"}
+                  />
+                  <text
+                    x="145"
+                    y={yTop + 13}
+                    textAnchor="middle"
+                    className={`text-[8.5px] font-bold ${isSelected ? "fill-white" : "fill-slate-700"}`}
+                  >
+                    Stesen {s.id} (r={s.r} mm)
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Label Tip */}
+            <text x="145" y="13" textAnchor="middle" className="fill-blue-700 text-[8.5px] font-bold">
+              HUJUNG BILAH (r_tip = 200 mm)
+            </text>
+          </svg>
         </div>
 
-        {/* Kad Data Stesen Terpilih */}
+        {/* Kad Data & Keratan Stesen Terpilih */}
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-2">
             <span className="text-sm font-extrabold text-slate-900">Stesen #{st.id}</span>
@@ -691,7 +853,26 @@ function VisualM6BladeSlices() {
               Satah Loft SolidWorks
             </span>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
+
+          {/* Mini Keratan Rentas Aerofoil pada Sudut Twist Stesen */}
+          <div className="my-2.5 flex items-center justify-center rounded-lg bg-slate-50 py-1.5 ring-1 ring-slate-200/70">
+            <svg viewBox="0 0 180 64" className="h-14 w-44">
+              <line x1="15" y1="36" x2="165" y2="36" stroke="#CBD5E1" strokeDasharray="3 3" />
+              <g transform={`translate(90, 34) rotate(${st.twist * 0.7})`}>
+                <path
+                  d="M -34,0 C -34,-6 -16,-8 4,-4 C 18,-1 28,0 34,0 C 26,2 10,3 -8,3 C -22,3 -34,4 -34,0 Z"
+                  fill="rgba(37,99,235,0.22)"
+                  stroke="#2563EB"
+                  strokeWidth="1.8"
+                />
+              </g>
+              <text x="165" y="14" textAnchor="end" className="fill-blue-700 text-[9px] font-bold">
+                Twist β = {st.twist}°
+              </text>
+            </svg>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded-lg bg-slate-50 p-2">
               <span className="block text-[10px] text-slate-500">Jejari (r)</span>
               <span className="font-mono font-bold text-slate-900">{st.r} mm</span>
@@ -701,19 +882,14 @@ function VisualM6BladeSlices() {
               <span className="font-mono font-bold text-slate-900">{st.c} mm</span>
             </div>
             <div className="rounded-lg bg-slate-50 p-2">
-              <span className="block text-[10px] text-slate-500">Sudut Twist (β)</span>
-              <span className="font-mono font-bold text-blue-700">{st.twist}°</span>
+              <span className="block text-[10px] text-slate-500">Tujahan Elemen (dT)</span>
+              <span className="font-mono font-bold text-emerald-700">{st.dT} N</span>
             </div>
             <div className="rounded-lg bg-slate-50 p-2">
-              <span className="block text-[10px] text-slate-500">Sumbangan dT / dQ</span>
-              <span className="font-mono font-bold text-emerald-700">
-                {st.dT} N / {st.dQ} Nm
-              </span>
+              <span className="block text-[10px] text-slate-500">Tork Elemen (dQ)</span>
+              <span className="font-mono font-bold text-indigo-700">{st.dQ} N·m</span>
             </div>
           </div>
-          <p className="mt-3 text-[11px] leading-relaxed text-slate-600">
-            Perhatikan bahawa Stesen 5–6 menjana tujahan terbesar, manakala Stesen 7 sedikit menurun akibat kehilangan hujung (*Prandtl tip loss*).
-          </p>
         </div>
       </div>
     </div>
@@ -721,55 +897,98 @@ function VisualM6BladeSlices() {
 }
 
 /* =========================================================
-   M7: Visualisasi Kebocoran Hujung (Tip Leakage Vortex)
+   M7: Visualisasi Kebocoran Hujung (Tip Leakage Vortex — Besar & Jelas)
    ========================================================= */
 function VisualM7TipLeakage() {
   const [clearance, setClearance] = useState(2.5); // mm
   const pressureLossPct = Number((4.5 + clearance * 2.1).toFixed(1));
-  const gapPx = 6 + clearance * 3.5;
+  const gapPx = 12 + clearance * 5.2; // julat 17px..54px (sangat jelas)
 
   return (
     <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-slate-50 to-blue-50/40 p-5">
-      <div className="mb-3 flex items-center gap-2">
-        <Sliders className="h-4 w-4 text-blue-600" />
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-          Visualisasi Interaktif M7: Kesan Tip Clearance ke atas Kebocoran Pusaran
-        </h3>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Sliders className="h-4 w-4 text-blue-600" />
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+            Visualisasi Interaktif M7: Zum Masuk Celahan Hujung (Tip Clearance)
+          </h3>
+        </div>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+            clearance > 4.0 ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700"
+          }`}
+        >
+          {clearance > 4.0 ? "Kehilangan Tekanan Tinggi!" : "Julat HVAC Baik (< 4 mm)"}
+        </span>
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-3">
-        <svg viewBox="0 0 380 120" className="h-32 w-full">
-          {/* Dinding Duktus Atas */}
-          <rect x="20" y="12" width="340" height="14" fill="#334155" />
-          <text x="190" y="22" textAnchor="middle" className="fill-white text-[9px] font-bold">
-            DINDING DUKTUS (PEUN)
+        <svg viewBox="0 0 460 195" className="h-52 w-full">
+          {/* Dinding Duktus Atas (Casing) */}
+          <rect x="20" y="14" width="420" height="22" fill="#1E293B" rx="2" />
+          <text x="230" y="29" textAnchor="middle" className="fill-white text-[10px] font-bold tracking-wide">
+            DINDING DUKTUS / PERUMAH KIPAS (PEGUN)
           </text>
 
-          {/* Hujung Bilah */}
-          <rect x="150" y={26 + gapPx} width="80" height={80 - gapPx} fill="#94A3B8" stroke="#475569" strokeWidth="2" rx="3" />
-          <text x="190" y={68 + gapPx * 0.4} textAnchor="middle" className="fill-slate-900 text-[10px] font-bold">
+          {/* Zon Sisi Sedutan (Kiri) & Sisi Tekanan (Kanan) */}
+          <rect x="20" y="36" width="165" height="145" fill="#EFF6FF" opacity="0.55" />
+          <rect x="275" y="36" width="165" height="145" fill="#ECFDF5" opacity="0.55" />
+
+          <text x="95" y="168" textAnchor="middle" className="fill-blue-800 text-[10px] font-bold">
+            SISI SEDUTAN (Tekanan Rendah)
+          </text>
+          <text x="365" y="168" textAnchor="middle" className="fill-emerald-800 text-[10px] font-bold">
+            SISI TEKANAN (Tekanan Tinggi)
+          </text>
+
+          {/* Hujung Bilah Berputar */}
+          <rect
+            x="185"
+            y={36 + gapPx}
+            width="90"
+            height={145 - gapPx}
+            fill="#94A3B8"
+            stroke="#334155"
+            strokeWidth="2.5"
+            rx="4"
+          />
+          <text x="230" y={108 + gapPx * 0.4} textAnchor="middle" className="fill-slate-900 text-[11px] font-extrabold">
             HUJUNG BILAH
           </text>
-
-          {/* Label Sisi Tekanan */}
-          <text x="80" y="75" textAnchor="middle" className="fill-blue-700 text-[10px] font-bold">
-            Sisi Sedutan (Tekanan Rendah)
-          </text>
-          <text x="300" y="75" textAnchor="middle" className="fill-emerald-700 text-[10px] font-bold">
-            Sisi Tekanan (Tekanan Tinggi)
+          <text x="230" y={122 + gapPx * 0.4} textAnchor="middle" className="fill-slate-700 text-[9px] font-semibold">
+            (Berputar)
           </text>
 
-          {/* Anak Panah Bocor (Tip Leakage Vortex) */}
+          {/* Garisan Dimensi Tip Clearance (Merah) */}
+          <line x1="295" y1="36" x2="295" y2={36 + gapPx} stroke="#DC2626" strokeWidth="2" />
+          <line x1="289" y1="36" x2="301" y2="36" stroke="#DC2626" strokeWidth="2" />
+          <line x1="289" y1={36 + gapPx} x2="301" y2={36 + gapPx} stroke="#DC2626" strokeWidth="2" />
+          <text x="307" y={36 + gapPx / 2 + 3} className="fill-red-700 text-[10px] font-extrabold">
+            Tip Clearance = {clearance.toFixed(1)} mm
+          </text>
+
+          {/* Aliran Bocor (Tip Leakage Flow) dari Kanan (Tinggi) ke Kiri (Rendah) */}
           <path
-            d={`M 255 58 Q 225 ${26 + gapPx / 2} 190 ${26 + gapPx / 2} Q 145 ${26 + gapPx / 2} 125 56`}
+            d={`M 335 95 Q 295 ${36 + gapPx / 2} 230 ${36 + gapPx / 2} Q 160 ${36 + gapPx / 2} 130 92`}
             fill="none"
             stroke="#DC2626"
-            strokeWidth={Math.min(5, 1.5 + clearance * 0.45)}
-            strokeDasharray="5 3"
+            strokeWidth={Math.min(6, 2.0 + clearance * 0.5)}
+            strokeDasharray="7 4"
           />
-          <circle cx="122" cy="58" r={3 + clearance * 0.5} fill="#EF4444" opacity="0.35" />
-          <text x="190" y={22 + gapPx * 0.5} textAnchor="middle" className="fill-red-700 text-[9px] font-bold">
-            Celahan: {clearance.toFixed(1)} mm
+          <polygon points="124,90 132,99 135,88" fill="#DC2626" />
+
+          {/* Pusaran Vortex di Sisi Sedutan */}
+          <circle
+            cx="118"
+            cy="106"
+            r={10 + clearance * 2.2}
+            fill="rgba(239, 68, 68, 0.16)"
+            stroke="#EF4444"
+            strokeWidth="1.8"
+            strokeDasharray="4 3"
+          />
+          <text x="118" y="109" textAnchor="middle" className="fill-red-700 text-[8.5px] font-bold">
+            Vortex
           </text>
         </svg>
       </div>
@@ -778,7 +997,7 @@ function VisualM7TipLeakage() {
         <div className="flex items-center justify-between text-xs">
           <span className="font-semibold text-slate-700">Laras Tip Clearance (Kelegaan Hujung):</span>
           <span className="font-mono font-bold text-red-600">
-            {clearance.toFixed(1)} mm → Kehilangan ≈ {pressureLossPct}%
+            {clearance.toFixed(1)} mm → Kehilangan Tekanan ≈ {pressureLossPct}%
           </span>
         </div>
         <input
@@ -796,30 +1015,30 @@ function VisualM7TipLeakage() {
 }
 
 /* =========================================================
-   M8: Anatomi Interaktif Rig Ujian ISO 5801
+   M8: Rajah Skematik Interaktif Rig Ujian Duktus ISO 5801
    ========================================================= */
 function VisualM8TestRig() {
   const [selectedPart, setSelectedPart] = useState("straightener");
 
   const parts: Record<string, { name: string; desc: string }> = {
     inlet: {
-      name: "Salur Masuk (Bellmouth Inlet)",
-      desc: "Memastikan udara masuk ke dalam duktus dengan lancar tanpa pemisahan aliran di tepi tajam.",
+      name: "1. Salur Masuk (Bellmouth Inlet)",
+      desc: "Bentuk loceng melengkung memastikan udara masuk ke dalam duktus dengan seragam tanpa pemisahan aliran di tepi tajam.",
     },
     fan: {
-      name: "Kipas Ujian 400 mm",
-      desc: "Menjana kenaikan tekanan dan aliran udara; disambungkan kepada tachometer (RPM) dan wattmeter.",
+      name: "2. Kipas Ujian 400 mm",
+      desc: "Menjana kenaikan tekanan dan aliran udara; disambungkan kepada tachometer (RPM) dan wattmeter untuk mengukur kuasa elektrik.",
     },
     straightener: {
-      name: "Pelurus Aliran (Flow Straightener)",
-      desc: "Komponen kritikal! Menyingkirkan pusaran (swirl) selepas kipas supaya bacaan sensor tekanan statik tidak ralat.",
+      name: "3. Pelurus Aliran (Flow Straightener)",
+      desc: "Komponen kritikal! Jaringan sarang lebah (honeycomb) ini menyingkirkan pusaran (swirl) selepas kipas supaya bacaan tekanan statik tepat.",
     },
     sensor: {
-      name: "Pressure Tapping & Anemometer",
-      desc: "Mengukur kenaikan tekanan statik dinding (ΔPs) dan profil halaju untuk mengira kadar aliran Q.",
+      name: "4. Pressure Tapping & Anemometer",
+      desc: "Mengukur tekanan statik dinding (ΔPs) menggunakan manometer pembezaan dan profil halaju udara bagi mengira kadar aliran Q.",
     },
     damper: {
-      name: "Damper Boleh Laras",
+      name: "5. Damper Boleh Laras",
       desc: "Mengubah rintangan sistem (K) secara berperingkat dari 100% terbuka hingga 15% untuk memplot keseluruhan Fan Curve.",
     },
   };
@@ -829,16 +1048,124 @@ function VisualM8TestRig() {
       <div className="mb-3 flex items-center gap-2">
         <Info className="h-4 w-4 text-blue-600" />
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-          Visualisasi Interaktif M8: Klik Komponen Rig Ujian Duktus 400 mm
+          Visualisasi Interaktif M8: Klik Komponen pada Rajah Rig Ujian Duktus 400 mm
         </h3>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      {/* Rajah Skematik Rig Ujian Penuh */}
+      <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <svg viewBox="0 0 520 155" className="h-44 w-full">
+          {/* Duktus Utama */}
+          <rect x="60" y="34" width="400" height="82" fill="#F8FAFC" stroke="#334155" strokeWidth="2.5" />
+
+          {/* 1. Bellmouth Inlet */}
+          <g onClick={() => setSelectedPart("inlet")} className="cursor-pointer">
+            <path
+              d="M 24 18 Q 48 34 60 34 L 60 116 Q 48 116 24 132"
+              fill="none"
+              stroke={selectedPart === "inlet" ? "#2563EB" : "#475569"}
+              strokeWidth={selectedPart === "inlet" ? "4.5" : "3"}
+            />
+            <circle cx="42" cy="75" r="10" fill={selectedPart === "inlet" ? "#2563EB" : "#E2E8F0"} />
+            <text x="42" y="78.5" textAnchor="middle" className={`text-[9px] font-bold ${selectedPart === "inlet" ? "fill-white" : "fill-slate-700"}`}>
+              1
+            </text>
+          </g>
+
+          {/* 2. Kipas Ujian 400 mm */}
+          <g onClick={() => setSelectedPart("fan")} className="cursor-pointer">
+            <rect
+              x="128"
+              y="36"
+              width="28"
+              height="78"
+              fill={selectedPart === "fan" ? "#DBEAFE" : "transparent"}
+              rx="3"
+            />
+            <rect x="135" y="57" width="14" height="36" fill="#0F172A" rx="3" />
+            <line x1="142" y1="38" x2="142" y2="57" stroke="#64748B" strokeWidth="5" strokeLinecap="round" />
+            <line x1="142" y1="93" x2="142" y2="112" stroke="#64748B" strokeWidth="5" strokeLinecap="round" />
+            <circle cx="142" cy="136" r="9" fill={selectedPart === "fan" ? "#2563EB" : "#E2E8F0"} />
+            <text x="142" y="139.5" textAnchor="middle" className={`text-[9px] font-bold ${selectedPart === "fan" ? "fill-white" : "fill-slate-700"}`}>
+              2
+            </text>
+          </g>
+
+          {/* 3. Flow Straightener (Honeycomb) */}
+          <g onClick={() => setSelectedPart("straightener")} className="cursor-pointer">
+            <rect
+              x="228"
+              y="36"
+              width="34"
+              height="78"
+              fill={selectedPart === "straightener" ? "#D1FAE5" : "#F1F5F9"}
+              stroke={selectedPart === "straightener" ? "#059669" : "#64748B"}
+              strokeWidth="2"
+            />
+            {[48, 62, 76, 90, 104].map((y) => (
+              <line key={y} x1="228" y1={y} x2="262" y2={y} stroke="#64748B" strokeWidth="1" />
+            ))}
+            <circle cx="245" cy="136" r="9" fill={selectedPart === "straightener" ? "#2563EB" : "#E2E8F0"} />
+            <text x="245" y="139.5" textAnchor="middle" className={`text-[9px] font-bold ${selectedPart === "straightener" ? "fill-white" : "fill-slate-700"}`}>
+              3
+            </text>
+          </g>
+
+          {/* 4. Pressure Tapping & Anemometer */}
+          <g onClick={() => setSelectedPart("sensor")} className="cursor-pointer">
+            {/* Sensor Atas (Pressure Tapping) */}
+            <line x1="340" y1="34" x2="340" y2="16" stroke={selectedPart === "sensor" ? "#2563EB" : "#475569"} strokeWidth="2.5" />
+            <rect
+              x="318"
+              y="4"
+              width="44"
+              height="16"
+              rx="4"
+              fill={selectedPart === "sensor" ? "#2563EB" : "#334155"}
+            />
+            <text x="340" y="15" textAnchor="middle" className="fill-white text-[8px] font-bold">
+              ΔPs / Vz
+            </text>
+            {/* Probe dalam duktus */}
+            <line x1="340" y1="36" x2="340" y2="75" stroke={selectedPart === "sensor" ? "#2563EB" : "#64748B"} strokeWidth="2" strokeDasharray="3 2" />
+            <circle cx="340" cy="75" r="3.5" fill="#2563EB" />
+            <circle cx="340" cy="136" r="9" fill={selectedPart === "sensor" ? "#2563EB" : "#E2E8F0"} />
+            <text x="340" y="139.5" textAnchor="middle" className={`text-[9px] font-bold ${selectedPart === "sensor" ? "fill-white" : "fill-slate-700"}`}>
+              4
+            </text>
+          </g>
+
+          {/* 5. Damper Boleh Laras di Outlet */}
+          <g onClick={() => setSelectedPart("damper")} className="cursor-pointer">
+            <line
+              x1="445"
+              y1="42"
+              x2="472"
+              y2="108"
+              stroke={selectedPart === "damper" ? "#D97706" : "#F59E0B"}
+              strokeWidth="6"
+              strokeLinecap="round"
+            />
+            <circle cx="458" cy="75" r="4" fill="#1E293B" />
+            <circle cx="458" cy="136" r="9" fill={selectedPart === "damper" ? "#2563EB" : "#E2E8F0"} />
+            <text x="458" y="139.5" textAnchor="middle" className={`text-[9px] font-bold ${selectedPart === "damper" ? "fill-white" : "fill-slate-700"}`}>
+              5
+            </text>
+          </g>
+
+          {/* Anak Panah Arah Aliran */}
+          <line x1="72" y1="75" x2="118" y2="75" stroke="#2563EB" strokeWidth="2" strokeDasharray="4 3" />
+          <line x1="274" y1="75" x2="322" y2="75" stroke="#059669" strokeWidth="2" strokeDasharray="4 3" />
+        </svg>
+      </div>
+
+      {/* Butang Pilihan Pantas */}
+      <div className="mt-3 flex flex-wrap gap-1.5">
         {Object.entries(parts).map(([key, p]) => (
           <button
             key={key}
             onClick={() => setSelectedPart(key)}
-            className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+            className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
               selectedPart === key
                 ? "border-blue-600 bg-blue-600 text-white shadow-sm"
                 : "border-slate-200 bg-white text-slate-700 hover:bg-blue-50"
@@ -849,7 +1176,7 @@ function VisualM8TestRig() {
         ))}
       </div>
 
-      <div className="mt-3 rounded-xl border border-slate-200 bg-white p-4">
+      <div className="mt-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
         <span className="text-xs font-extrabold text-blue-700">{parts[selectedPart].name}</span>
         <p className="mt-1 text-xs leading-relaxed text-slate-700">{parts[selectedPart].desc}</p>
       </div>
