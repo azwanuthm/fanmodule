@@ -518,46 +518,65 @@ function VisualM3TwistLab() {
 }
 
 /* =========================================================
-   M4: Kalkulator Visual Fan Laws + Graf Anjakan Fan Curve
+   M4: Kalkulator Visual Fan Laws + Graf Anjakan Fan Curve (Tepat)
    ========================================================= */
 function VisualM4FanLaws() {
-  const [rpmRatio, setRpmRatio] = useState(1.2); // N2 / N1
+  const [rpmRatio, setRpmRatio] = useState(1.25); // N2 / N1
 
   const qRatio = rpmRatio;
   const pRatio = Math.pow(rpmRatio, 2);
   const powerRatio = Math.pow(rpmRatio, 3);
   const newRpm = Math.round(1450 * rpmRatio);
 
-  // Fungsi pemetaan graf (Q: 0..2.0 m3/s -> x: 34..230; P: 0..420 Pa -> y: 125..16)
-  const mapX = (q: number) => 34 + (q / 2.0) * 196;
-  const mapY = (p: number) => 125 - (p / 420) * 109;
+  // Fungsi pemetaan graf (Q: 0..2.1 m3/s -> x: 36..240; P: 0..460 Pa -> y: 126..16)
+  const mapX = (q: number) => 36 + (q / 2.1) * 204;
+  const mapY = (p: number) => 126 - (p / 460) * 110;
 
-  // Lengkung asal pada 1450 RPM (Q1: 0.25..1.4, P1: 210..20)
-  const buildCurve = (scaleN: number) =>
-    Array.from({ length: 20 }, (_, i) => {
-      const qBase = 0.25 + (i / 19) * 1.15;
-      const norm = (qBase - 0.25) / 1.15;
-      const pBase = 210 - 190 * Math.pow(norm, 1.5);
+  // Persamaan Fan Curve Asal (N1 = 1450 RPM): P1(q) = 240 - 80 * q^2
+  // Pada q = 1.0 m3/s -> P1 = 160 Pa (TEPAT 100% pada persilangan System Curve P = 160 * q^2)
+  const buildFanCurve = (scaleN: number) => {
+    const pts: string[] = [];
+    for (let i = 0; i <= 22; i++) {
+      const qBase = 0.25 + (i / 22) * 1.35; // 0.25 .. 1.60
+      const pBase = Math.max(0, 240 - 80 * qBase * qBase);
       const q = qBase * scaleN;
       const p = pBase * scaleN * scaleN;
-      return `${i === 0 ? "M" : "L"} ${mapX(q).toFixed(1)} ${Math.max(14, mapY(p)).toFixed(1)}`;
-    }).join(" ");
+      if (q <= 2.08 && p <= 455) {
+        pts.push(`${pts.length === 0 ? "M" : "L"} ${mapX(q).toFixed(1)} ${mapY(p).toFixed(1)}`);
+      }
+    }
+    return pts.join(" ");
+  };
 
-  const curveN1 = buildCurve(1.0);
-  const curveN2 = buildCurve(rpmRatio);
+  const curveN1 = buildFanCurve(1.0);
+  const curveN2 = buildFanCurve(rpmRatio);
 
-  // Titik BEP asal (1.0 m3/s, 160 Pa) & BEP baharu
+  // Titik Operasi Asal (1.0 m3/s, 160 Pa) & Baharu (qRatio, 160 * pRatio)
   const bep1X = mapX(1.0);
   const bep1Y = mapY(160);
   const bep2X = mapX(1.0 * qRatio);
-  const bep2Y = Math.max(16, mapY(160 * pRatio));
+  const bep2Y = mapY(160 * pRatio);
 
-  // System Curve melalui BEP1 & BEP2 (ΔP = 160 * Q^2)
-  const sysPath = Array.from({ length: 18 }, (_, i) => {
-    const q = (i / 17) * 1.55;
-    const p = Math.min(410, 160 * q * q);
+  // System Curve Pegun: ΔP = 160 * Q^2 (melalui tepat kedua-dua titik N1 dan N2)
+  const sysPath = Array.from({ length: 24 }, (_, i) => {
+    const q = (i / 23) * 1.65;
+    const p = 160 * q * q;
+    if (p > 450) return "";
     return `${i === 0 ? "M" : "L"} ${mapX(q).toFixed(1)} ${mapY(p).toFixed(1)}`;
-  }).join(" ");
+  })
+    .filter(Boolean)
+    .join(" ");
+
+  // Naratif dinamik 1 ayat mengikut kedudukan slider
+  const qPct = Math.round((qRatio - 1) * 100);
+  const pwrPct = Math.round((powerRatio - 1) * 100);
+  let narrativeText =
+    "Pada kelajuan asal 1450 RPM, kipas beroperasi tepat pada titik BEP (1.00 m³/s, 160 Pa, 280 W).";
+  if (rpmRatio > 1.001) {
+    narrativeText = `Menaikkan kelajuan sebanyak +${qPct}% hanya menambah aliran +${qPct}%, tetapi melonjakkan kuasa motor sebanyak +${pwrPct}%!`;
+  } else if (rpmRatio < 0.999) {
+    narrativeText = `Memperlahankan kelajuan sebanyak ${qPct}% mengurangkan aliran ${qPct}%, tetapi menjimatkan kuasa motor sebanyak ${Math.abs(pwrPct)}% (prinsip penjimatan VFD).`;
+  }
 
   return (
     <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-slate-50 to-blue-50/40 p-5">
@@ -569,35 +588,55 @@ function VisualM4FanLaws() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        {/* Graf Anjakan Fan Curve N1 -> N2 */}
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
-          <svg viewBox="0 0 250 148" className="h-44 w-full">
-            <line x1="34" y1="125" x2="235" y2="125" stroke="#94A3B8" strokeWidth="1.5" />
-            <line x1="34" y1="14" x2="34" y2="125" stroke="#94A3B8" strokeWidth="1.5" />
-            <text x="135" y="142" textAnchor="middle" className="fill-slate-500 text-[9px] font-semibold">
+        {/* Graf Anjakan Fan Curve N1 -> N2 dengan Legend */}
+        <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-3">
+          {/* Legend Ringkas */}
+          <div className="mb-1.5 flex flex-wrap items-center justify-center gap-3 text-[10px] font-semibold text-slate-600">
+            <span className="flex items-center gap-1">
+              <span className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-amber-500" />
+              System Curve
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-slate-400" />
+              Fan Curve N₁
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="inline-block h-0.5 w-3.5 bg-blue-600" />
+              Fan Curve N₂
+            </span>
+          </div>
+
+          <svg viewBox="0 0 255 148" className="h-44 w-full">
+            <line x1="36" y1="126" x2="242" y2="126" stroke="#94A3B8" strokeWidth="1.5" />
+            <line x1="36" y1="14" x2="36" y2="126" stroke="#94A3B8" strokeWidth="1.5" />
+            <text x="138" y="143" textAnchor="middle" className="fill-slate-500 text-[9px] font-semibold">
               Kadar Aliran Q (m³/s)
             </text>
-            <text x="12" y="70" textAnchor="middle" transform="rotate(-90 12 70)" className="fill-slate-500 text-[9px] font-semibold">
+            <text x="13" y="70" textAnchor="middle" transform="rotate(-90 13 70)" className="fill-slate-500 text-[9px] font-semibold">
               ΔPs (Pa)
             </text>
 
             {/* System Curve (Oren) */}
-            <path d={sysPath} fill="none" stroke="#F59E0B" strokeWidth="1.8" strokeDasharray="4 3" />
+            <path d={sysPath} fill="none" stroke="#F59E0B" strokeWidth="2" strokeDasharray="4 3" />
 
-            {/* Fan Curve Asal N1 = 1450 RPM (Kelabu/Biru Putus) */}
+            {/* Fan Curve Asal N1 = 1450 RPM (Kelabu Putus) */}
             <path d={curveN1} fill="none" stroke="#94A3B8" strokeWidth="2" strokeDasharray="5 3" />
-            <circle cx={bep1X} cy={bep1Y} r="4" fill="#64748B" />
-            <text x={bep1X + 6} y={bep1Y + 12} className="fill-slate-500 text-[8px] font-bold">
-              N₁ (1450 RPM)
-            </text>
 
             {/* Fan Curve Baharu N2 (Biru Terang) */}
             <path d={curveN2} fill="none" stroke="#2563EB" strokeWidth="2.6" />
-            <circle cx={bep2X} cy={bep2Y} r="5" fill="#2563EB" stroke="#FFF" strokeWidth="1.8" />
+
+            {/* Titik Operasi Asal N1 (Tepat pada persilangan) */}
+            <circle cx={bep1X} cy={bep1Y} r="4.5" fill="#64748B" stroke="#FFF" strokeWidth="1.5" />
+            <text x={bep1X + 7} y={bep1Y + 12} className="fill-slate-600 text-[8px] font-bold">
+              N₁ (1450)
+            </text>
+
+            {/* Titik Operasi Baharu N2 (Tepat pada persilangan) */}
+            <circle cx={bep2X} cy={bep2Y} r="5.5" fill="#2563EB" stroke="#FFF" strokeWidth="2" />
             <text
-              x={bep2X > 165 ? bep2X - 8 : bep2X + 8}
-              y={bep2Y < 28 ? bep2Y + 14 : bep2Y - 6}
-              textAnchor={bep2X > 165 ? "end" : "start"}
+              x={bep2X > 175 ? bep2X - 8 : bep2X + 8}
+              y={bep2Y < 28 ? bep2Y + 14 : bep2Y - 7}
+              textAnchor={bep2X > 175 ? "end" : "start"}
               className="fill-blue-700 text-[8.5px] font-bold"
             >
               N₂ ({newRpm} RPM)
@@ -648,6 +687,12 @@ function VisualM4FanLaws() {
             ))}
           </div>
         </div>
+      </div>
+
+      {/* Kotak Kesimpulan Naratif Dinamik */}
+      <div className="mt-3 rounded-xl border border-blue-200/80 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800">
+        <span className="mr-1.5 text-blue-700">Inti Pati:</span>
+        {narrativeText}
       </div>
     </div>
   );
