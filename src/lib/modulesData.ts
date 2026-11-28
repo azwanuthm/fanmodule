@@ -235,30 +235,36 @@ export const MODULES_DATA: ModuleItem[] = [
     title: "Fan Curve, System Curve & Fan Laws",
     keyQuestion: "Mengapa kipas terbesar atau paling berkuasa bukan semestinya pilihan terbaik?",
     openingPhenomenon:
-      "Sebuah sistem duktus HVAC memerlukan aliran 1.0 m³/s pada tekanan 160 Pa. Ada dua kesilapan klasik yang sering dilakukan oleh jurutera baharu: (1) memasang kipas berdiameter terlebih besar (contohnya 600 mm) ke dalam duktus kecil sehingga kipas masuk ke zon stall dan bergetar kuat; atau (2) memaksa kipas sedia ada berpusing pada RPM jauh lebih tinggi sehingga bil elektrik melonjak berganda-ganda. Kedua-duanya dapat dielakkan jika anda mahir membaca Fan Curve dan Fan Laws.",
+      "Sebuah sistem duktus HVAC memerlukan aliran 1.0 m³/s pada tekanan 160 Pa. Seorang jurutera baharu sering terjerumus ke dalam dua perangkap klasik: (1) memasang kipas berdiameter terlebih besar (contohnya 600 mm) ke dalam duktus kecil kerana menyangka 'lebih besar lebih selamat'—akibatnya kipas masuk ke zon stall dan bergetar kuat; atau (2) memaksa kipas sedia ada berpusing pada RPM lebih tinggi sehingga bil elektrik melonjak hampir dua kali ganda. Di modul inilah anda membina gerak hati jurutera untuk mengelakkan kedua-dua perangkap ini.",
     physicsExplanation: [
-      "Langkah pertama ialah memahami anatomi Fan Curve (lihat Tab 1 di atas): graf Tekanan Statik (ΔPs) melawan Kadar Aliran (Q). Di hujung kiri (Q = 0) ialah titik Shut-off, manakala di hujung kanan (ΔPs = 0) ialah Free Delivery. Di antara kedua-duanya terdapat dua zon kritikal: Zon Stall (berlorek merah di sebelah kiri puncak) yang tidak stabil dan bergetar, serta Zon Operasi Stabil (berlorek hijau di sebelah kanan puncak) yang menempatkan Best Efficiency Point (BEP).",
-      "Mengapa kipas berdiameter terlebih besar boleh mengalami stall? Kerana titik BEP kipas besar berada pada kadar aliran yang sangat tinggi. Apabila dipaksa meniup ke dalam duktus sempit yang rintangannya curam, garisan System Curve akan memotong Fan Curve jauh di sebelah kiri puncaknya—tepat di dalam Zon Stall merah.",
-      "Bagaimana pula jika kita mengekalkan kipas dan duktus yang sama, tetapi menaikkan kelajuan motor (RPM) untuk mengejar aliran lebih tinggi? Di sinilah Hukum Keserupaan Kipas (Fan Laws, lihat Tab 2) memainkan peranan: titik operasi akan bergerak ke atas-kanan mengikut landasan System Curve. Aliran hanya naik secara linear (Q ∝ N), tetapi tekanan naik kuasa dua (ΔP ∝ N²) dan kuasa motor melonjak mengikut kuasa tiga (P ∝ N³)."
+      "1. Memahami Anatomi Fan Curve & BEP (Tab 1): Fan Curve ialah 'kad pengenalan prestasi' sesebuah kipas pada kelajuan (RPM) tetap. Ia memplot Tekanan Statik (ΔPs) melawan Kadar Aliran (Q). Di hujung kiri (Q = 0) ialah Shut-off (duktus tertutup penuh), manakala di hujung kanan (ΔPs = 0) ialah Free Delivery (tiada duktus). Jika anda tindihkan lengkung Kecekapan (η%, garis hijau putus-putus), anda akan melihat kecekapan memuncak pada satu titik di sebelah kanan puncak tekanan—inilah Best Efficiency Point (BEP), sasaran utama setiap reka bentuk FYP.",
+      "2. Bagaimana Titik Operasi Terbentuk (System Curve): Kipas tidak pernah bekerja bersendirian. Rintangan duktus, penapis dan selekoh membentuk System Curve (ΔP = K·Q², garis oren). Apabila kipas dipasang pada duktus tersebut, sistem akan secara semula jadi 'mengunci' operasinya tepat pada titik persilangan antara Fan Curve dan System Curve.",
+      "3. Mengapa Kipas Berdiameter Terlebih Besar Mengalami Stall? (Tab 2 — Kaitan dengan M3): Kipas 600 mm direka untuk aliran tinggi (~2.1 m³/s). Apabila dipaksa meniup ke dalam duktus 400 mm yang sempit, aliran udara tercekik (Q jatuh) sehingga halaju paksi Vz merentasi bilah menjadi terlalu perlahan. Ingat kembali Segi Tiga Halaju di M3: apabila Vz jatuh sedangkan bilah masih berpusing laju (U tinggi), sudut aliran relatif φ = arctan(Vz/U) mengecil secara drastik. Kerana sudut bilah β adalah tetap, sudut serangan α = β − φ melonjak melepasi had 13.5°! Aliran udara terpisah daripada permukaan bilah (aerodynamic stall), menyebabkan kipas memukul udara yang sama berulang kali—inilah punca getaran kuat, bunyi berdengung, dan pembaziran tenaga.",
+      "4. Hukum Keserupaan Kipas / Fan Laws (Tab 3): Bagaimana pula jika kita mengekalkan kipas dan duktus yang sama, tetapi menaikkan RPM untuk mengejar aliran lebih tinggi? Titik operasi akan bergerak ke atas-kanan mengikut landasan System Curve. Aliran hanya bertambah secara linear (Q ∝ N), tetapi tekanan meningkat mengikut kuasa dua (ΔP ∝ N²) dan kuasa motor melonjak mengikut kuasa tiga (P ∝ N³). Sebaliknya, inilah juga rahsia penjimatan tenaga penyongsang frekuensi (VFD): memperlahankan kipas 20% sahaja sudah menjimatkan hampir 50% tenaga elektrik!"
     ],
     concepts: [
-      "Zon Operasi Stabil (cerun negatif) vs Zon Stall (tidak stabil)",
-      "Best Efficiency Point (BEP): titik kompromi terbaik antara tekanan, aliran dan kuasa",
-      "Fan Laws: Q ∝ N·D³, ΔP ∝ ρ·N²·D², P ∝ ρ·N³·D⁵",
-      "Kesan perubahan ketumpatan udara (suhu bilik vs udara panas ekzos)"
+      "Anatomi Fan Curve: Shut-off (Q=0), Zon Stall (tak stabil), Zon BEP (η maks) & Free Delivery",
+      "Titik Operasi: Persilangan mutlak antara Fan Curve kipas dengan System Curve (ΔP = K·Q²)",
+      "Mekanisme Stall Kipas Besar: Aliran tercekik → Vz jatuh → φ mengecil → α > 13.5° (Stall)",
+      "Fan Laws (N₁ → N₂): Q ∝ N, ΔP ∝ N², P ∝ N³ — asas kawalan penjimatan tenaga VFD"
     ],
     equations: [
       {
         label: "Hukum Keserupaan Kipas (Diameter Tetap)",
         formula: "Q₂/Q₁ = (N₂/N₁)  |  ΔP₂/ΔP₁ = (N₂/N₁)²  |  P₂/P₁ = (N₂/N₁)³",
-        note: "Asas utama bagi kawalan penjimatan tenaga menggunakan Variable Frequency Drive (VFD)."
+        note: "Menaikkan aliran 25% melalui RPM memerlukan tambahan kuasa elektrik sebanyak +95%!"
+      },
+      {
+        label: "Kaitan Stall dengan Sudut Serangan (M3)",
+        formula: "α = β − arctan(Vz / U)  >  13.5° (Stall)",
+        note: "Berlaku apabila aliran Q tercekik di sebelah kiri puncak Fan Curve."
       }
     ],
     workedExample: {
       title: "Menggunakan Fan Laws untuk Menaikkan Aliran Sebanyak 15%",
       given: [
         "Keadaan asal kipas 400 mm: N₁ = 1450 RPM, Q₁ = 1.0 m³/s, ΔP₁ = 160 Pa, P₁ = 280 W",
-        "Keperluan baharu: Q₂ = 1.15 m³/s"
+        "Keperluan baharu: Q₂ = 1.15 m³/s pada duktus yang sama"
       ],
       steps: [
         "1. Cari RPM baharu: N₂ = N₁ × (Q₂ / Q₁) = 1450 × 1.15 = 1667.5 RPM.",
@@ -268,19 +274,23 @@ export const MODULES_DATA: ModuleItem[] = [
       result: "Menaikkan aliran hanya 15% memerlukan tambahan kuasa elektrik sebanyak 52%!"
     },
     commonPitfalls: [
-      "Menggunakan Fan Laws untuk membandingkan dua kipas yang mempunyai bentuk bilah atau nisbah hub-to-tip yang berbeza (Fan Laws hanya sah bagi kipas serupa secara geometri).",
-      "Menganggap kuasa berkadar terus (linear) dengan RPM."
+      "Menyangka kipas berdiameter lebih besar sentiasa lebih selamat—hakikatnya ia mudah terperangkap di Zon Stall jika duktus terlalu sempit.",
+      "Menggunakan Fan Laws untuk membandingkan dua kipas yang berbeza bentuk bilah atau nisbah hub-to-tip (Fan Laws hanya sah bagi kipas serupa secara geometri)."
     ],
     vivaQuestions: [
       {
         question: "Bagaimanakah anda memastikan kipas reka bentuk FYP anda tidak beroperasi dalam zon stall?",
         guidance: "Dengan memplot keseluruhan Fan Curve (dari 20% hingga 100% aliran) dan memastikan titik reka bentuk (BEP) berada sekurang-kurangnya 15–20% di sebelah kanan puncak tekanan stall."
+      },
+      {
+        question: "Terangkan secara fizik mengapa kipas yang terlebih besar boleh mengalami stall apabila dipasang pada duktus kecil.",
+        guidance: "Duktus kecil menyekat kadar aliran Q, menyebabkan halaju paksi Vz merentasi bilah besar menjadi sangat rendah. Ini mengecilkan sudut aliran φ = arctan(Vz/U), lalu menolak sudut serangan α = β − φ melepasi had stall 13.5°."
       }
     ],
     fypBridge:
-      "Membantu pelajar merancang julat simulasi berbilang titik (multi-point CFD runs) untuk membina Fan Curve lengkap dalam SWSF/ANSYS.",
+      "Membantu pelajar merancang julat simulasi berbilang titik (multi-point CFD runs) untuk membina Fan Curve lengkap dalam SWSF/ANSYS serta membuktikan titik operasi mereka berada di Zon BEP.",
     activity:
-      "Masuk ke Makmal Maya dan tutup bukaan damper secara beransur-ansur daripada 100% ke 20%. Perhatikan pergerakan titik persilangan System Curve dengan Fan Curve.",
+      "Terokai ketiga-tiga Tab pada Makmal Graf M4 di atas (Anatomi → Kipas Terlebih Besar → Fan Laws), kemudian uji sendiri di Makmal Maya dengan menutup damper dari 100% ke 20%.",
     ctaLink: "/makmal",
     ctaLabel: "Uji Fan Curve di Makmal Maya"
   },
